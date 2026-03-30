@@ -16,9 +16,10 @@ import {
    getFinalParticipantsForChef,
   removeFromFinalParticipantsAsChef,
   getConcertsForChefFinalParticipants,
-   markConcertAbsence,
+  markConcertAbsence,
   autoMarkAbsentForPastConcert,
   getConcertStatusForChoriste,
+  getCurrentConcertOeuvres
 } from "../../controllers/admin/concertController.js";
 import { loggedMiddleware } from "../../middlewares/authMiddlewares.js";
 import { allowAll, isAdmin, isChorister } from "../../middlewares/roleMiddlewares.js";
@@ -30,6 +31,7 @@ const router = express.Router();
 router.use(loggedMiddleware);
 
 router.get("/", allowAll,getConcerts);
+router.get("/current-oeuvres", isChorister, getCurrentConcertOeuvres);
 router.post("/", isAdmin,uploadPoster.single("poster"), createConcert);
 router.patch("/:id",isAdmin, uploadPoster.single("poster"), updateConcert);
 router.delete("/:id/permanent", isAdmin, deleteConcertPermanent);

@@ -17,7 +17,6 @@ const router = express.Router();
 
 router.use(loggedMiddleware);
 
-// Create → parse both files *and* form fields
 router.post(
   "/",
   uploadPdf.fields([

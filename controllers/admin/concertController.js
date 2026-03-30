@@ -764,3 +764,57 @@ const getAbsenceReasonMessage = (reason) => {
       return 'Absent';
   }
 };
+
+export const getCurrentConcertOeuvres = async (req, res) => {
+  try {
+    const choristeId = req.auth.userId;
+    const user = await User.findById(choristeId);
+    
+    // Allow manager/admin to see it as well just in case, but filter defaults to choriste logic
+    // If we strictly want only choriste:
+    if (!user) {
+      return res.status(404).json({ message: "Utilisateur non trouvé." });
+    }
+
+    // Find the next upcoming concert
+    const currentConcert = await Concert.findOne({ 
+      dateHeure: { $gte: new Date() } 
+    })
+    .sort({ dateHeure: 1 })
+    .populate('programme');
+
+    if (!currentConcert) {
+      return res.status(404).json({ message: "Aucun concert à venir programmé." });
+    }
+
+    // Filter oeuvres to only return media for the user's pupitre and 'tutti'
+    // If user is Admin/Manager, we could bypass this, but the prompt says 
+    // "nouvelle fonctionnalité pour seulemnt choriste"
+    const userPupitre = user.pupitre || 'tutti'; 
+
+    const filteredOeuvres = currentConcert.programme.map(oeuvre => {
+      const filteredMedia = oeuvre.pupitreMedia.filter(
+        media => media.pupitre === userPupitre || media.pupitre === 'tutti'
+      );
+      
+      const oeuvreObj = oeuvre.toObject();
+      oeuvreObj.pupitreMedia = filteredMedia;
+      return oeuvreObj;
+    });
+
+    res.json({
+      concert: {
+        _id: currentConcert._id,
+        title: currentConcert.title,
+        dateHeure: currentConcert.dateHeure,
+        location: currentConcert.location,
+        poster: currentConcert.poster
+      },
+      oeuvres: filteredOeuvres
+    });
+
+  } catch (error) {
+    console.error("Erreur récupération œuvres du concert actuel:", error);
+    res.status(500).json({ message: "Erreur serveur." });
+  }
+};
