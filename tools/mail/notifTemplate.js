@@ -2196,3 +2196,52 @@ export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
     attachments: COMMON_ATTACHMENTS,
   };
 };
+
+//24 done
+export const createResetPasswordEmailTemplate = ({ firstName, lastName, resetLink }) => {
+  const subject = "Réinitialisation de votre mot de passe CSO";
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;">
+      Cher(e) <strong>${firstName} ${lastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;">
+      Nous avons reçu une demande de réinitialisation de votre mot de passe.
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="background:#f8f9fa;padding:20px;border-radius:8px;margin:20px 0;border-left:4px solid #007bff;">
+      <p style="color:#004085;margin-bottom:0;font-size:16px;">
+        Pour choisir un nouveau mot de passe, veuillez cliquer sur le bouton ci-dessous :
+      </p>
+    </div>
+
+    <div style="text-align:center;margin:35px 0;">
+      <a href="${resetLink}" target="_blank" style="
+        background: linear-gradient(135deg, rgba(193,154,107,1), rgba(75,46,46,1));
+        color:white;padding:16px 50px;font-size:18px;font-weight:bold;
+        text-decoration:none;border-radius:50px;
+        box-shadow:0 8px 25px rgba(75,46,46,0.4);
+        display:inline-block;
+        transition:all 0.3s ease;
+      ">
+        🔒 Réinitialiser mon mot de passe
+      </a>
+    </div>
+
+    <div style="background:#fff3cd;padding:15px;border-radius:6px;margin:25px 0;border:1px solid #ffeaa7;">
+      <p style="margin:0;color:#856404;font-size:14px;">
+        <strong>📌 Important :</strong> Ce lien expirera dans <strong>1 heure</strong>. 
+        Si vous n'avez pas demandé cette réinitialisation, veuillez ignorer cet e-mail.
+      </p>
+    </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+

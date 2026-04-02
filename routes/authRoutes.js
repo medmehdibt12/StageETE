@@ -8,6 +8,8 @@ import {
   sendEmailConfirmation,
   confirmEmail,
   checkEmailConfirmed,
+  forgotPassword,
+  resetPassword,
 } from "../controllers/authController.js";
 import { loggedMiddleware } from "../middlewares/authMiddlewares.js";
 import { uploadAvatar } from "../middlewares/uploadAvatar.js";
@@ -29,5 +31,7 @@ router.post("/apply", applyForMembership);
 router.post("/send-email-confirmation", sendEmailConfirmation);
 router.get("/confirm-email", confirmEmail);
 router.get("/check-email-confirmed", checkEmailConfirmed);
+router.post("/forgot-password", forgotPassword);
+router.post("/reset-password", resetPassword);
 
 export default router;
