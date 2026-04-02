@@ -14,10 +14,11 @@ import {
   getManagerAbsenceReport,
   getRepetitionsForManager,
   modifyRepetitionForAllChoristes,
-  getComprehensiveAbsenceReport
+  getComprehensiveAbsenceReport,
+  cancelRepetition
 } from '../../controllers/admin/repetitionController.js';
 import { loggedMiddleware } from '../../middlewares/authMiddlewares.js';
-import { allowAll, isAdmin, isChorister, isChoristerOrAdminOrManager, isManager } from '../../middlewares/roleMiddlewares.js';
+import { allowAll, isAdmin, isChorister, isChoristerOrAdminOrManager, isManager, isManagerOrAdmin } from '../../middlewares/roleMiddlewares.js';
 import { blockIfOnLeave } from '../../middlewares/blockIfOnLeave.js';
 
 const router = express.Router();
@@ -42,6 +43,7 @@ router.post('/:id/chef-pupitre/manual-presence', blockIfOnLeave,isChorister, add
 router.delete('/:id/chef-pupitre/manual-presence/:choristeId', blockIfOnLeave,isChorister, removeManualPresence);
 router.get('/manager/repetitions', isManager, getRepetitionsForManager);
 router.post('/:id/manager/modify', isManager, modifyRepetitionForAllChoristes);
+router.patch('/:id/cancel', isManagerOrAdmin, cancelRepetition);
 router.get('/comprehensive-absence-report', isManager, getComprehensiveAbsenceReport);
 
 export default router;

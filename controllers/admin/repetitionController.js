@@ -3,7 +3,8 @@ import User from "../../models/userModel.js";
 import Config from "../../models/configModel.js";
 import Concert from "../../models/concertModel.js";
 import {
-  createManagerModificationTemplate
+  createManagerModificationTemplate,
+  createRepetitionCancellationTemplate
 } from "../../tools/mail/notifTemplate.js";
 import { sendNotification } from "../../tools/mail/mailNotif.js";
 
@@ -1593,5 +1594,77 @@ const getAbsenceReasonMessage = (reason) => {
       return 'Absence manuelle';
     default:
       return 'Absent';
+  }
+};
+
+export const cancelRepetition = async (req, res) => {
+  try {
+    const managerId = req.auth.userId;
+    const { id: repetitionId } = req.params;
+    const { reason } = req.body;
+
+    // 1. Validate manager/admin
+    const manager = await User.findById(managerId);
+    if (!manager || (manager.role !== 'manager' && manager.role !== 'admin')) {
+      return res.status(403).json({ 
+        message: 'Accès refusé. Seuls les managers et admins peuvent annuler les répétitions.' 
+      });
+    }
+
+    // 2. Get repetition
+    const repetition = await Repetition.findById(repetitionId).populate('concert');
+    if (!repetition) {
+      return res.status(404).json({ message: 'Répétition introuvable.' });
+    }
+
+    if (repetition.isCancelled) {
+      return res.status(400).json({ message: 'Cette répétition est déjà annulée.' });
+    }
+
+    // 3. Mark as cancelled
+    repetition.isCancelled = true;
+    repetition.cancellationReason = reason || 'Annulation par un responsable';
+    await repetition.save();
+
+    // 4. Response first
+    res.json({ 
+      message: 'Répétition annulée avec succès. Les choristes seront notifiés par mail.',
+      repetitionId: repetition._id
+    });
+
+    // 5. Send emails in background
+    setImmediate(async () => {
+      try {
+        // Get choristes from involved pupitres
+        const relevantChoristesList = await User.find({
+          role: 'choriste',
+          isLocked: { $ne: true },
+          pupitre: { $in: repetition.pupitres }
+        }).select('firstName lastName email pupitre');
+
+        for (const choriste of relevantChoristesList) {
+          const emailData = createRepetitionCancellationTemplate({
+            choristeFirstName: choriste.firstName,
+            choristeLastName: choriste.lastName,
+            managerName: `${manager.firstName} ${manager.lastName}`,
+            repetition,
+            reason: repetition.cancellationReason
+          });
+
+          await sendNotification({
+            email: choriste.email,
+            subject: emailData.subject,
+            htmlContent: emailData.htmlContent,
+            attachments: emailData.attachments,
+          });
+        }
+      } catch (emailError) {
+        console.error('Error sending cancellation emails:', emailError);
+      }
+    });
+
+  } catch (error) {
+    console.error('Error cancelling repetition:', error);
+    res.status(500).json({ message: 'Erreur serveur lors de l\'annulation.' });
   }
 };
