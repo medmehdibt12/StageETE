@@ -191,6 +191,16 @@ const userSchema = new mongoose.Schema({
     default: null,
   },
 
+  resetPasswordToken: {
+    type: String,
+    default: null,
+  },
+
+  resetPasswordExpires: {
+    type: Date,
+    default: null,
+  },
+
   convocationStatus: {
     type: String,
     enum: [
