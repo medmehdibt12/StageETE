@@ -36,7 +36,7 @@ export const isChefDeChoeur = (req, res, next) => {
 export const isChoristerOrAdminOrManager = (req, res, next) => {
   const { role } = req.auth;
   if (role !== "choriste" && role !== "admin" && role !== "manager") {
-    return res.status(403).json({ error: "Accès refusé. Choriste ou admin uniquement." });
+    return res.status(403).json({ error: "Accès refusé. Choriste, manager ou admin uniquement." });
   }
   next();
 };
@@ -47,7 +47,7 @@ export const isChoristerOrAdminOrManager = (req, res, next) => {
 export const isManagerOrAdmin = (req, res, next) => {
   const { role } = req.auth;
   if (role !== "manager" && role !== "admin") {
-    return res.status(403).json({ error: "Accès refusé. Choriste ou admin uniquement." });
+    return res.status(403).json({ error: "Accès refusé. Manager ou admin uniquement." });
   }
   next();
 };

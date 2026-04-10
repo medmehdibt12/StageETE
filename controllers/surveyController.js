@@ -29,13 +29,26 @@ export const createSurvey = async (req, res) => {
   try {
     const { titre, description, type, dateDebut, dateFin, questions, ciblePupitres, metadata } = req.body;
 
+    // Récupérer le template correspondant si besoin
+    const template = surveyTemplates[type];
+    
+    // Si pas de questions fournies (ou tableau vide), utiliser celles du template
+    let finalQuestions = questions;
+    if (!questions || questions.length === 0) {
+      finalQuestions = template ? JSON.parse(JSON.stringify(template.questions)) : [];
+    }
+
+    // Utiliser le titre et la description du template si non fournis
+    const finalTitre = titre || (template ? template.titre : 'Nouveau Sondage');
+    const finalDescription = description || (template ? template.description : '');
+
     const survey = await Survey.create({
-      titre,
-      description,
+      titre: finalTitre,
+      description: finalDescription,
       type,
-      dateDebut,
-      dateFin,
-      questions: questions || [],
+      dateDebut: dateDebut || null,
+      dateFin: dateFin || null,
+      questions: finalQuestions,
       ciblePupitres: ciblePupitres || [],
       createdBy: req.auth.userId,
       metadata,
@@ -188,7 +201,8 @@ export const getResultats = async (req, res) => {
     const survey = await Survey.findById(req.params.id);
     if (!survey) return res.status(404).json({ message: 'Sondage introuvable.' });
 
-    const responses  = await SurveyResponse.find({ survey: req.params.id });
+    const responses = await SurveyResponse.find({ survey: req.params.id })
+      .populate('choriste', 'firstName lastName pupitre');
     const nbRepondants = responses.length;
 
     // Nombre de choristes actifs potentiellement concernés
@@ -206,44 +220,54 @@ export const getResultats = async (req, res) => {
 
     // ─── Calcul des résultats par question ───────────────────────────────────
     const resultats = survey.questions.map(q => {
-      // Rassembler toutes les valeurs données pour cette question
-      const toutesValeurs = responses
-        .map(r => {
-          const rep = r.reponses.find(rep => rep.questionId === q.id);
-          return rep ? rep.valeur : null;
-        })
-        .filter(v => v !== null && v !== undefined && v !== '')
-        .flat(); // gère les checkbox (tableaux de valeurs)
+      // 1. Récupérer les réponses brutes pour cette question
+      const rawValues = responses
+        .map(r => r.reponses.find(rep => rep.questionId === q.id)?.valeur)
+        .filter(v => v !== null && v !== undefined && v !== '');
 
-      // Comptage
-      const counts = toutesValeurs.reduce((acc, v) => {
+      // nbReponses : nombre d'utilisateurs uniques ayant répondu à cette question
+      const nbReponses = rawValues.length;
+
+      // 2. Aplatir pour le comptage (checkboxes)
+      const flattenedValues = rawValues.flat();
+
+      // 3. Comptage des occurrences
+      const counts = flattenedValues.reduce((acc, v) => {
         const key = String(v);
         acc[key] = (acc[key] || 0) + 1;
         return acc;
       }, {});
 
-      const nbReponsesCetteQuestion = toutesValeurs.length > 0
-        ? Math.max(...Object.values(counts))  // pour texte libre : nombre de gens ayant répondu
-        : 0;
+      // 4. Construction des réponses détaillées
+      let reponsesDetaillees;
 
-      // Pour les questions à choix (radio, checkbox, select), compter par option
-      const reponsesDetaillees = q.type === 'texte'
-        ? responses
-            .map(r => r.reponses.find(rep => rep.questionId === q.id)?.valeur)
-            .filter(Boolean)
-        : Object.entries(counts).map(([valeur, count]) => ({
-            valeur,
-            label: q.options.find(o => o.valeur === valeur)?.label || valeur,
-            count,
+      if (['radio', 'checkbox', 'select'].includes(q.type)) {
+        // Pour les questions à choix : on itère sur les options prédéfinies
+        reponsesDetaillees = q.options.map(opt => {
+          const count = counts[opt.valeur] || 0;
+          return {
+            valeur:      opt.valeur,
+            label:       opt.label,
+            count:       count,
             pourcentage: nbRepondants > 0 ? Math.round((count / nbRepondants) * 100) : 0,
-          }));
+          };
+        });
+      } else {
+        // Pour texte et date : on liste les réponses agrégées par valeur unique
+        reponsesDetaillees = Object.entries(counts).map(([valeur, count]) => ({
+          valeur,
+          label: valeur,
+          count,
+          pourcentage: nbRepondants > 0 ? Math.round((count / nbRepondants) * 100) : 0,
+        }));
+      }
 
       return {
-        questionId:  q.id,
-        question:    q.texte,
-        type:        q.type,
-        reponses:    reponsesDetaillees,
-        nbReponses:  toutesValeurs.length,
+        questionId: q.id,
+        question:   q.texte,
+        type:       q.type,
+        reponses:   reponsesDetaillees,
+        nbReponses: nbReponses,
       };
     });
 
@@ -262,6 +286,17 @@ export const getResultats = async (req, res) => {
       nbChoristes,
       tauxParticipation,
       resultats,
+      reponsesDetaillees: responses.map(r => ({
+        _id:      r._id,
+        choriste: r.choriste ? {
+          _id:       r.choriste._id,
+          firstName: r.choriste.firstName,
+          lastName:  r.choriste.lastName,
+          pupitre:   r.choriste.pupitre,
+        } : null,
+        reponses: r.reponses,
+        soumisLe: r.soumisLe,
+      })),
     });
   } catch (err) {
     res.status(500).json({ message: 'Erreur lors de la récupération des résultats.', error: err.message });

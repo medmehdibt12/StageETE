@@ -1,3 +1,4 @@
+import { OAuth2Client } from "google-auth-library";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/userModel.js";
@@ -567,5 +568,68 @@ export const resetPassword = async (req, res) => {
   } catch (error) {
     console.error("Error in resetPassword:", error);
     res.status(500).json({ message: "Erreur serveur lors de la réinitialisation du mot de passe." });
+  }
+};
+
+///////////////////////// GOOGLE VERIFY /////////////////////////
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+export const verifyGoogleToken = async (req, res) => {
+  const { credential } = req.body;
+
+  if (!credential) {
+    return res.status(400).json({ message: "ID Token manquant" });
+  }
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    const email = payload["email"];
+
+    if (!email) {
+      return res.status(400).json({ message: "Email non trouvé dans le jeton" });
+    }
+
+    let user = await User.findOne({ email });
+
+    if (user) {
+      if (user.memberstatus === "Pending") {
+        return res.status(409).json({
+          message: "Une candidature avec cet email est déjà enregistrée.",
+          applicationStatus: "Pending",
+        });
+      }
+      if (user.memberstatus === "Accepted") {
+        return res.status(409).json({
+          message: "Vous êtes déjà membre du CSO.",
+          applicationStatus: "Accepted",
+        });
+      }
+      // If user exists but not member yet, confirm email
+      user.emailConfirmed = true;
+      await user.save();
+    } else {
+      // Create new candidate user
+      user = await User.create({
+        email,
+        firstName: payload["given_name"] || "En attente",
+        lastName: payload["family_name"] || "En attente",
+        motivation: "En attente de saisie",
+        emailConfirmed: true,
+        role: "candidate",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      email: user.email,
+      message: "Email vérifié avec succès via Google.",
+    });
+  } catch (err) {
+    console.error("Erreur vérification Google:", err);
+    return res.status(401).json({ message: "Échec de l'authentification Google." });
   }
 };

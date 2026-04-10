@@ -10,6 +10,7 @@ import {
   checkEmailConfirmed,
   forgotPassword,
   resetPassword,
+  verifyGoogleToken,
 } from "../controllers/authController.js";
 import { loggedMiddleware } from "../middlewares/authMiddlewares.js";
 import { uploadAvatar } from "../middlewares/uploadAvatar.js";
@@ -33,5 +34,6 @@ router.get("/confirm-email", confirmEmail);
 router.get("/check-email-confirmed", checkEmailConfirmed);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password", resetPassword);
+router.post("/google-verify", verifyGoogleToken);
 
 export default router;
