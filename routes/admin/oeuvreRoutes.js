@@ -53,7 +53,9 @@ router.post(
     { name: "partition", maxCount: 1 },
     { name: "paroles", maxCount: 1 },
     { name: "audio", maxCount: 1 },
-    { name: "video", maxCount: 1 }
+    { name: "video", maxCount: 1 },
+    { name: "choirRecording", maxCount: 1 },
+    { name: "choirVideo", maxCount: 1 }
   ]),
   uploadOeuvreMedia
 );

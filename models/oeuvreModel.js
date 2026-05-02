@@ -20,7 +20,9 @@ const oeuvreSchema = new mongoose.Schema({
     partition: { type: String, default: "" }, // fichier PDF
     paroles: { type: String, default: "" },   // fichier PDF
     audio: { type: String, default: "" },     // fichier audio
-    video: { type: String, default: "" }      // fichier vidéo ou url
+    video: { type: String, default: "" },      // fichier vidéo ou url
+    choirRecording: { type: String, default: "" }, // Enregistrement concert (audio)
+    choirVideo: { type: String, default: "" }      // Vidéo concert (URL ou fichier)
   }]
 }, { timestamps: true });
 

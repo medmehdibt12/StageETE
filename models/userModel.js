@@ -231,6 +231,12 @@ const userSchema = new mongoose.Schema({
     required: false,
   },
 
+  // NEW: Store why the candidate needs a reschedule
+  rescheduleReason: {
+    type: String,
+    required: false,
+  },
+
   // Add to User model
   reminderSent: {
     type: Boolean,

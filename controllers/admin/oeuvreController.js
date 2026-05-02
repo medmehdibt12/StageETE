@@ -105,7 +105,7 @@ export const getOeuvreById = async (req, res) => {
 export const uploadOeuvreMedia = async (req, res) => {
   try {
     const { id } = req.params;
-    const { pupitre, videoLink } = req.body;
+    const { pupitre, videoLink, choirVideoLink } = req.body;
     
     if (!pupitre) {
       return res.status(400).json({ message: "Le pupitre est requis (soprano, alto, ténor, basse, tutti)." });
@@ -131,7 +131,7 @@ export const uploadOeuvreMedia = async (req, res) => {
     let mediaItem = oeuvre.pupitreMedia.find(m => m.pupitre === pupitre);
     if (!mediaItem) {
       // Create new media entry for this pupitre
-      mediaItem = { pupitre, partition: "", paroles: "", audio: "", video: "" };
+      mediaItem = { pupitre, partition: "", paroles: "", audio: "", video: "", choirRecording: "", choirVideo: "" };
       oeuvre.pupitreMedia.push(mediaItem);
       // Retrieve the reference to the newly pushed item
       mediaItem = oeuvre.pupitreMedia[oeuvre.pupitreMedia.length - 1];
@@ -146,13 +146,19 @@ export const uploadOeuvreMedia = async (req, res) => {
     if (req.files?.audio?.[0]) {
       mediaItem.audio = req.files.audio[0].filename;
     }
-    if (req.files?.video?.[0]) {
-      mediaItem.video = req.files.video[0].filename;
+    if (req.files?.choirRecording?.[0]) {
+      mediaItem.choirRecording = req.files.choirRecording[0].filename;
+    }
+    if (req.files?.choirVideo?.[0]) {
+      mediaItem.choirVideo = req.files.choirVideo[0].filename;
     }
     
     // Fallback: If no video file was uploaded but a link is provided
     if (videoLink) {
       mediaItem.video = videoLink;
+    }
+    if (choirVideoLink) {
+      mediaItem.choirVideo = choirVideoLink;
     }
 
     await oeuvre.save();
@@ -198,7 +204,7 @@ export const deleteOeuvreMedia = async (req, res) => {
 
     let mediaItem = oeuvre.pupitreMedia.find(m => m.pupitre === pupitre);
     if (mediaItem) {
-      if (['partition', 'paroles', 'audio', 'video'].includes(mediaType)) {
+      if (['partition', 'paroles', 'audio', 'video', 'choirRecording', 'choirVideo'].includes(mediaType)) {
         mediaItem[mediaType] = "";
         await oeuvre.save();
       } else {

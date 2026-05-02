@@ -1,315 +1,273 @@
-import AuditionParams from "../../models/auditionParamsModel.js";
-import AuditionSlot from "../../models/auditionSlotModel.js";
-import User from "../../models/userModel.js";
-import { createTestDateEmailTemplate } from "../../tools/mail/notifTemplate.js";
+import Audition from '../../models/auditionModel.js';
+import AuditionParams from '../../models/auditionParamsModel.js';
+import User from '../../models/userModel.js';
+import AuditionSlot from '../../models/auditionSlotModel.js';
 import { sendNotification } from "../../tools/mail/mailNotif.js";
+import { createTestDateEmailTemplate } from "../../tools/mail/notifTemplate.js";
 
+// --- NEW AUDITION CRUD ---
 
-const timeToMinutes = (timeStr) => {
-  const [h, m] = timeStr.split(":").map(Number);
-  return h * 60 + m;
+export const createAudition = async (req, res) => {
+  try {
+    const { nom, saison } = req.body;
+    const existing = await Audition.findOne({ nom });
+    if (existing) {
+      return res.status(400).json({ message: "Une audition avec ce nom existe déjà." });
+    }
+    const audition = new Audition({ nom, saison });
+    await audition.save();
+    return res.status(201).json({ message: "Audition créée avec succès.", audition });
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
 };
 
-const minutesToTime = (min) => {
-  const h = Math.floor(min / 60).toString().padStart(2, '0');
-  const m = (min % 60).toString().padStart(2, '0');
-  return `${h}:${m}`;
+export const listAuditions = async (req, res) => {
+  try {
+    const auditions = await Audition.find().sort({ createdAt: -1 });
+    return res.status(200).json(auditions);
+  } catch (err) {
+    return res.status(500).json({ message: "Impossible de récupérer les auditions." });
+  }
 };
 
+export const getAuditionById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const audition = await Audition.findById(id);
+    if (!audition) return res.status(404).json({ message: "Audition introuvable." });
+    const plannings = await AuditionParams.find({ auditionId: id });
+    return res.status(200).json({ audition, plannings });
+  } catch (err) {
+    return res.status(500).json({ message: "Erreur serveur." });
+  }
+};
+
+export const updateAudition = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updated = await Audition.findByIdAndUpdate(id, req.body, { new: true });
+    if (!updated) return res.status(404).json({ message: "Audition introuvable." });
+    return res.status(200).json({ message: "Audition mise à jour.", audition: updated });
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
+};
+
+export const deleteAudition = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const planningsCount = await AuditionParams.countDocuments({ auditionId: id });
+    if (planningsCount > 0) {
+      return res.status(400).json({ message: "Impossible de supprimer : sessions actives." });
+    }
+    await Audition.findByIdAndDelete(id);
+    return res.status(200).json({ message: "Audition supprimée." });
+  } catch (err) {
+    return res.status(500).json({ message: "Erreur serveur." });
+  }
+};
+
+// --- RE-IMPLEMENTED FUNCTIONS ---
+
+/**
+ * Generates audition slots and sends convocations
+ */
 export const generateAuditions = async (req, res) => {
   try {
     const { paramsId } = req.body;
-    if (!paramsId) return res.status(400).json({ message: "ID des paramètres manquant." });
-
     const params = await AuditionParams.findById(paramsId);
     if (!params) return res.status(404).json({ message: "Paramètres introuvables." });
 
-    const allCandidates = await User.find({
-      role: "candidate",
-      memberstatus: "Pending"
-    }).sort({ createdAt: 1 });
-
-    if (!allCandidates.length) {
-      return res.status(400).json({ message: "Aucun candidat en attente." });
+    // Fetch pending candidates
+    const candidates = await User.find({ role: 'candidate', memberstatus: 'Pending' });
+    if (candidates.length === 0) {
+      return res.status(400).json({ message: "Aucun candidat en attente pour cette session." });
     }
 
-    // console.log(`🚀 Processing ${allCandidates.length} audition slots - Started by: AzizHasnaoui at ${new Date().toISOString()}`);
-
-    const candidatesPerHour = params.candidateCount;
-    const slotsToInsert = [];
-    const pauseStart = params.debutPause ? timeToMinutes(params.debutPause) : null;
-    const pauseEnd = params.finPause ? timeToMinutes(params.finPause) : null;
-    const sessionStart = timeToMinutes(params.sessionStartTime);
-    const sessionEnd = timeToMinutes(params.sessionEndTime);
-
-    const startDate = new Date(params.startDate);
-    const endDate = new Date(params.endDate);
-    
+    const slotsCreated = [];
     let candidateIndex = 0;
 
-    // Generate slots for each day in the range
-    for (let currentDate = new Date(startDate); currentDate <= endDate; currentDate.setDate(currentDate.getDate() + 1)) {
-      if (candidateIndex >= allCandidates.length) break;
+    // Generate dates range
+    const start = new Date(params.startDate);
+    const end = new Date(params.endDate);
+    const dates = [];
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      dates.push(new Date(d));
+    }
 
-      // Generate hour blocks for this day (8-9, 9-10, 10-11, etc.)
-      for (let hourStart = sessionStart; hourStart < sessionEnd; hourStart += 60) {
-        if (candidateIndex >= allCandidates.length) break;
+    // Parse times
+    const [startH, startM] = params.sessionStartTime.split(':').map(Number);
+    const [endH, endM] = params.sessionEndTime.split(':').map(Number);
+    const pauseStartM = params.debutPause ? params.debutPause.split(':').map(Number).reduce((h, m) => h * 60 + m) : null;
+    const pauseEndM = params.finPause ? params.finPause.split(':').map(Number).reduce((h, m) => h * 60 + m) : null;
 
-        // Skip pause hours
-        if (pauseStart !== null && pauseEnd !== null) {
-          if (hourStart >= pauseStart && hourStart < pauseEnd) {
-            continue;
-          }
+    for (const date of dates) {
+      if (candidateIndex >= candidates.length) break;
+
+      for (let h = startH; h < endH; h++) {
+        if (candidateIndex >= candidates.length) break;
+
+        const currentMinutes = h * 60 + startM;
+        if (pauseStartM !== null && currentMinutes >= pauseStartM && currentMinutes < pauseEndM) {
+          continue; // Skip pause
         }
 
-        const blockStartTime = minutesToTime(hourStart);
-        const blockEndTime = minutesToTime(hourStart + 60);
+        const startTime = `${h.toString().padStart(2, '0')}:${startM.toString().padStart(2, '0')}`;
+        const endTime = `${(h + 1).toString().padStart(2, '0')}:${startM.toString().padStart(2, '0')}`;
 
-        // Assign ALL candidates for this hour block
-        for (let i = 0; i < candidatesPerHour && candidateIndex < allCandidates.length; i++) {
-          const user = allCandidates[candidateIndex];
-          
-          slotsToInsert.push({
-            date: new Date(currentDate),
-            startTime: blockStartTime,
-            endTime: blockEndTime,
-            candidate: user._id,
-            paramId: paramsId,
+        // Assign 'candidateCount' candidates per hour
+        for (let i = 0; i < params.candidateCount; i++) {
+          if (candidateIndex >= candidates.length) break;
+
+          const candidate = candidates[candidateIndex];
+          const slot = new AuditionSlot({
+            date,
+            startTime,
+            endTime,
+            candidate: candidate._id,
+            paramId: params._id,
             status: 'Scheduled'
           });
 
+          await slot.save();
+
+          // Update candidate
+          await User.findByIdAndUpdate(candidate._id, {
+            memberstatus: 'TestScheduled',
+            convocationStatus: 'Sent',
+            convocationDeadline: new Date(Date.now() + 48 * 60 * 60 * 1000) // 48h deadline
+          });
+
+          // Send Email
+          try {
+            const emailTemplate = createTestDateEmailTemplate({
+              firstName: candidate.firstName,
+              lastName: candidate.lastName,
+              candidateId: candidate._id,
+              assignedDate: date,
+              assignedTime: startTime,
+              closingDate: params.closingDate // PASS CLOSING DATE
+            });
+
+            await sendNotification({
+              email: candidate.email,
+              subject: emailTemplate.subject,
+              htmlContent: emailTemplate.htmlContent,
+              attachments: emailTemplate.attachments
+            });
+          } catch (emailErr) {
+            console.error(`Email failed for ${candidate.email}:`, emailErr);
+          }
+
+          slotsCreated.push(slot);
           candidateIndex++;
         }
       }
     }
 
-    if (!slotsToInsert.length) {
-      return res.status(400).json({ message: "Impossible de générer les créneaux." });
-    }
-
-    // 🚀 PHASE 1: Create slots and update candidates (FAST)
-    const createdSlots = await AuditionSlot.insertMany(slotsToInsert);
-    const deadline = new Date(Date.now() + 48 * 60 * 60 * 1000);
-    const candidateIds = createdSlots.map(s => s.candidate);
-
-    // Quick bulk update of candidate statuses
-    await User.updateMany(
-      { _id: { $in: candidateIds } },
-      {
-        memberstatus: "TestScheduled",
-        convocationStatus: "Sent",
-        convocationDeadline: deadline,
-        notificationPending: true // Flag for background email processing
-      }
-    );
-
-    // 🎯 IMMEDIATE RESPONSE (1-2 seconds total)
-    res.status(201).json({
-      success: true,
-      message: `${createdSlots.length} convocations générées avec succès`,
-      totalScheduled: createdSlots.length,
-      candidatesPerHour: candidatesPerHour,
-      deadline: deadline.toISOString(),
-      emailStatus: 'processing_background',
-      estimatedEmailTime: `${Math.ceil(createdSlots.length / 15)} minutes`,
-      timestamp: new Date().toISOString()
+    return res.status(200).json({ 
+      success: true, 
+      message: `${candidateIndex} convocations envoyées.`,
+      count: candidateIndex 
     });
-
-    // 🔥 PHASE 2: Background email sending
-    setImmediate(async () => {
-      // console.log(`📧 Starting background email processing for ${createdSlots.length} audition slots...`);
-      
-      const BATCH_SIZE = 15; // Process 15 candidates at a time for auditions
-      let successful = 0;
-      let failed = 0;
-      const startTime = new Date();
-
-      try {
-        for (let i = 0; i < createdSlots.length; i += BATCH_SIZE) {
-          const batch = createdSlots.slice(i, i + BATCH_SIZE);
-          const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-          const totalBatches = Math.ceil(createdSlots.length / BATCH_SIZE);
-          
-          // console.log(`⚡ Processing email batch ${batchNumber}/${totalBatches} (${batch.length} candidates)`);
-          
-          // Process batch in parallel
-          const batchPromises = batch.map(async (slot) => {
-            try {
-              // Get user details
-              const user = await User.findById(slot.candidate);
-              if (!user) {
-                throw new Error('Candidate not found');
-              }
-
-              // Create email template
-              const emailData = createTestDateEmailTemplate({
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-                candidateId: user._id,
-                assignedDate: slot.date,
-                assignedTime: slot.startTime,
-                assignedEndTime: slot.endTime,
-                debutPause: params.debutPause,
-                finPause: params.finPause
-              });
-
-              // Send email
-              await sendNotification({
-                email: user.email,
-                subject: emailData.subject,
-                htmlContent: emailData.htmlContent,
-                attachments: emailData.attachments
-              });
-
-              // Remove notification flag
-              await User.findByIdAndUpdate(user._id, {
-                $unset: { notificationPending: 1 }
-              });
-
-              // console.log(`✅ Email sent: ${user.firstName} ${user.lastName} (${slot.startTime}-${slot.endTime})`);
-              return { success: true, candidate: user._id };
-
-            } catch (error) {
-              console.error(`❌ Email failed for slot ${slot._id}:`, error.message);
-              
-              // Remove notification flag even on failure
-              try {
-                await User.findByIdAndUpdate(slot.candidate, {
-                  $unset: { notificationPending: 1 }
-                });
-              } catch (cleanupError) {
-                console.error('Cleanup failed:', cleanupError.message);
-              }
-              
-              return { success: false, error: error.message, candidate: slot.candidate };
-            }
-          });
-
-          // Wait for batch completion
-          const batchResults = await Promise.allSettled(batchPromises);
-          
-          // Count results
-          batchResults.forEach(result => {
-            if (result.status === 'fulfilled' && result.value.success) {
-              successful++;
-            } else {
-              failed++;
-            }
-          });
-
-          // Progress logging
-          const progress = Math.round(((i + batch.length) / createdSlots.length) * 100);
-          // console.log(`📊 Email progress: ${progress}% (${successful} successful, ${failed} failed)`);
-          
-          // Delay between batches to avoid overwhelming email service
-          if (i + BATCH_SIZE < createdSlots.length) {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-          }
-        }
-
-        const endTime = new Date();
-        const duration = Math.round((endTime - startTime) / 1000);
-        
-        // console.log(`🎯 Audition email processing completed in ${duration}s`);
-        // console.log(`📈 Final email results: ${successful} successful, ${failed} failed`);
-        // console.log(`✨ Audition processing done! Completed by: AzizHasnaoui at ${endTime.toISOString()}`);
-
-      } catch (backgroundError) {
-        console.error('💥 Background audition email processing failed:', backgroundError);
-      }
-    });
-
   } catch (err) {
-    console.error("Erreur serveur:", err);
-    res.status(500).json({ 
-      success: false,
-      message: "Erreur serveur.",
-      error: err.message,
-      timestamp: new Date().toISOString()
-    });
+    console.error("Generation error:", err);
+    return res.status(500).json({ message: "Erreur lors de la génération." });
   }
 };
 
-
-// In your user controller (or audition controller)
+/**
+ * Gets planning details and confirmed candidates
+ */
 export const getConfirmedCandidatesForAudition = async (req, res) => {
   try {
     const { planningId } = req.params;
-    
-    if (!planningId) {
-      return res.status(400).json({ message: "Planning ID manquant." });
-    }
+    const params = await AuditionParams.findById(planningId);
+    if (!params) return res.status(404).json({ message: "Planning introuvable." });
 
-    // Find all slots for this specific planning
     const slots = await AuditionSlot.find({ paramId: planningId })
-      .populate({
-        path: 'candidate',
-        match: { convocationStatus: 'Confirmed' },
-        select: 'firstName lastName email gender convocationStatus'
-      })
+      .populate('candidate', 'firstName lastName email pupitre convocationStatus memberstatus')
       .sort({ date: 1, startTime: 1 });
 
-    // Filter out slots where candidate didn't match the confirmation criteria
-    const confirmedSlots = slots.filter(slot => slot.candidate !== null);
-
-    // Calculate statistics
-    const totalCandidates = confirmedSlots.length;
-    const dates = [...new Set(confirmedSlots.map(slot => slot.date.toDateString()))];
-    const totalDays = dates.length;
+    const totalCandidates = slots.length;
+    const uniqueDates = [...new Set(slots.map(s => s.date.toDateString()))];
+    const totalDays = uniqueDates.length;
+    const totalSlots = slots.length;
     const averagePerDay = totalDays > 0 ? Math.round(totalCandidates / totalDays) : 0;
 
-    // Calculate unique time blocks (THIS IS THE FIX)
-    const uniqueTimeBlocks = [...new Set(confirmedSlots.map(slot => 
-      `${slot.date.toDateString()}-${slot.startTime}-${slot.endTime}`
-    ))];
-    const totalTimeBlocks = uniqueTimeBlocks.length;
-
-    // Group slots by date for better organization
-    const slotsByDate = confirmedSlots.reduce((acc, slot) => {
-      const dateKey = slot.date.toDateString();
-      if (!acc[dateKey]) {
-        acc[dateKey] = [];
-      }
-      acc[dateKey].push(slot);
-      return acc;
-    }, {});
-
-    // Optional: Group slots by time blocks for better visualization
-    const slotsByTimeBlock = confirmedSlots.reduce((acc, slot) => {
-      const timeBlockKey = `${slot.date.toDateString()}-${slot.startTime}-${slot.endTime}`;
-      if (!acc[timeBlockKey]) {
-        acc[timeBlockKey] = {
-          date: slot.date,
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          candidates: []
-        };
-      }
-      acc[timeBlockKey].candidates.push(slot.candidate);
-      return acc;
-    }, {});
-
-    res.status(200).json({
-      success: true,
-      planningId,
+    return res.status(200).json({
+      params,
+      slots,
       totalCandidates,
-      totalSlots: totalTimeBlocks, // ← FIXED: Now shows unique time blocks instead of individual slots
       totalDays,
+      totalSlots,
       averagePerDay,
-      slots: confirmedSlots,
-      slotsByDate,
-      slotsByTimeBlock, // ← NEW: Additional grouping for better visualization
-      uniqueTimeBlocks, // ← NEW: List of unique time block identifiers
-      message: `${totalCandidates} candidats confirmés dans ${totalTimeBlocks} blocs horaires.`
+      uniqueDates
     });
-
-  } catch (error) {
-    res.status(500).json({ 
-      success: false,
-      message: 'Erreur lors de la récupération des candidats confirmés',
-      error: error.message 
-    });
+  } catch (err) {
+    return res.status(500).json({ message: "Erreur serveur." });
   }
 };
 
+export const assignCandidateToSlot = async (req, res) => {
+  try {
+    const { candidateId, paramId, date, startTime, endTime } = req.body;
+    
+    if (!candidateId || !paramId || !date || !startTime || !endTime) {
+      return res.status(400).json({ message: "Données manquantes pour la programmation." });
+    }
+
+    const candidate = await User.findById(candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidat introuvable." });
+
+    // Check if candidate already has a slot
+    const existing = await AuditionSlot.findOne({ candidate: candidateId });
+    if (existing) {
+      return res.status(400).json({ message: "Ce candidat est déjà programmé sur un créneau." });
+    }
+    
+    const slot = new AuditionSlot({
+      candidate: candidateId,
+      paramId,
+      date: new Date(date),
+      startTime,
+      endTime,
+      status: 'Scheduled'
+    });
+    
+    await slot.save();
+    
+    // Update candidate
+    await User.findByIdAndUpdate(candidateId, {
+      memberstatus: 'TestScheduled',
+      convocationStatus: 'Sent',
+      convocationDeadline: new Date(Date.now() + 48 * 60 * 60 * 1000)
+    });
+    
+    // Send Email
+    try {
+      const emailTemplate = createTestDateEmailTemplate({
+        firstName: candidate.firstName,
+        lastName: candidate.lastName,
+        candidateId: candidate._id,
+        assignedDate: date,
+        assignedTime: startTime
+      });
+
+      await sendNotification({
+        email: candidate.email,
+        subject: emailTemplate.subject,
+        htmlContent: emailTemplate.htmlContent,
+        attachments: emailTemplate.attachments
+      });
+    } catch (emailErr) {
+      console.error(`Email failed for ${candidate.email}:`, emailErr);
+    }
+    
+    return res.status(201).json({ message: "Candidat programmé avec succès.", slot });
+  } catch (err) {
+    console.error("Error in assignCandidateToSlot:", err);
+    return res.status(500).json({ message: "Erreur lors de la programmation manuelle." });
+  }
+};
