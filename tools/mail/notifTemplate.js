@@ -2331,3 +2331,54 @@ export const createRepetitionCancellationTemplate = ({
     attachments: COMMON_ATTACHMENTS,
   };
 };
+
+// ✅ Create subgroup announcement template
+export const createSubgroupAnnouncementTemplate = ({
+  choristeFirstName,
+  choristeLastName,
+  subgroupName,
+  subgroupType,
+  managerName,
+  messageContent
+}) => {
+  const subject = `[${subgroupName}] Nouvelle annonce`;
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;">
+      Cher(e) <strong>${choristeFirstName} ${choristeLastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;">
+      Vous avez reçu une nouvelle annonce concernant le groupe <strong>${subgroupName}</strong> (${subgroupType}).
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="background:#f8f6f3;padding:25px;border-radius:8px;margin:25px 0;border-left:4px solid #d4a574;white-space: pre-wrap;">
+      ${messageContent}
+    </div>
+
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
+      <p style="font-size:14px;color:#6d5b4c;margin:0;">
+        <strong>Envoyé par :</strong> ${managerName}
+      </p>
+    </div>
+
+    <div style="text-align:center;margin:35px 0;">
+      <a href="${FRONTEND_URL}/dashboard" target="_blank" style="
+        background: linear-gradient(135deg, rgba(193,154,107,1), rgba(75,46,46,1));
+        color:white;padding:14px 40px;font-size:16px;font-weight:bold;
+        text-decoration:none;border-radius:50px;
+        box-shadow:0 5px 15px rgba(75,46,46,0.4);
+        display:inline-block;
+      ">
+        Accéder à mon espace
+      </a>
+    </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
