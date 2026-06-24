@@ -230,6 +230,10 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: false,
   },
+  requestedNewEndTime: {
+    type: String,
+    required: false,
+  },
 
   // NEW: Store why the candidate needs a reschedule
   rescheduleReason: {

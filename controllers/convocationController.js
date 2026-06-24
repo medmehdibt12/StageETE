@@ -289,9 +289,20 @@ export const handleConvocationResponse = async (req, res) => {
             return res.status(400).json({ message: "Format d'heure invalide. Utilisez le format HH:00." });
           }
           
+          // Calculate and validate end time
+          const requestedNewEndTime = calculateEndTime(newStartTime);
+          
+          const startMinutes = parseInt(newStartTime.split(':')[0]) * 60 + parseInt(newStartTime.split(':')[1]);
+          const endMinutes = parseInt(requestedNewEndTime.split(':')[0]) * 60 + parseInt(requestedNewEndTime.split(':')[1]);
+          
+          if (endMinutes <= startMinutes) {
+            return res.status(400).json({ message: "L'heure de fin souhaitée doit être après l'heure de début de reprogrammation." });
+          }
+
           candidate.memberstatus = 'Pending'; 
           candidate.convocationStatus = 'RescheduledSameDay';
           candidate.requestedNewTime = newStartTime;
+          candidate.requestedNewEndTime = requestedNewEndTime;
           candidate.rescheduleReason = reason || null;
           candidate.convocationResponseDate = responseDate;
           candidate.testDate = null;
@@ -553,7 +564,10 @@ export const processReminderSystem = async () => {
 export const calculateEndTime = (startTime) => {
   try {
     const [hour, minute] = startTime.split(':').map(Number);
-    const endHour = hour + 1; // 1-hour slots
+    let endHour = hour + 1; // 1-hour slots
+    if (endHour >= 24) {
+      endHour = endHour % 24;
+    }
     return `${endHour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
   } catch (error) {
     console.error('❌ Error calculating end time:', error);

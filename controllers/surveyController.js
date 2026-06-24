@@ -1,21 +1,14 @@
-// controllers/surveyController.js
-import Survey         from '../models/Survey.js';
+import Survey from '../models/Survey.js';
 import SurveyResponse from '../models/SurveyResponse.js';
-import User           from '../models/userModel.js';
+import User from '../models/userModel.js';
 import surveyTemplates from '../data/surveyTemplates.js';
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/**
- * Vérifie si un choriste est concerné par ce sondage
- * (ciblePupitres vide = tout le monde)
- */
 const estConcerne = (survey, user) => {
   if (!survey.ciblePupitres || survey.ciblePupitres.length === 0) return true;
   return survey.ciblePupitres.includes(user.pupitre);
 };
 
-// ─── GET /api/surveys/templates ──────────────────────────────────────────────
 export const getTemplates = (_req, res) => {
   try {
     res.json(surveyTemplates);
@@ -24,21 +17,17 @@ export const getTemplates = (_req, res) => {
   }
 };
 
-// ─── POST /api/surveys ───────────────────────────────────────────────────────
 export const createSurvey = async (req, res) => {
   try {
     const { titre, description, type, dateDebut, dateFin, questions, ciblePupitres, metadata } = req.body;
 
-    // Récupérer le template correspondant si besoin
     const template = surveyTemplates[type];
-    
-    // Si pas de questions fournies (ou tableau vide), utiliser celles du template
+
     let finalQuestions = questions;
     if (!questions || questions.length === 0) {
       finalQuestions = template ? JSON.parse(JSON.stringify(template.questions)) : [];
     }
 
-    // Utiliser le titre et la description du template si non fournis
     const finalTitre = titre || (template ? template.titre : 'Nouveau Sondage');
     const finalDescription = description || (template ? template.description : '');
 
@@ -60,7 +49,6 @@ export const createSurvey = async (req, res) => {
   }
 };
 
-// ─── PATCH /api/surveys/:id/statut ───────────────────────────────────────────
 export const updateStatut = async (req, res) => {
   try {
     const { statut } = req.body;
@@ -84,7 +72,6 @@ export const updateStatut = async (req, res) => {
   }
 };
 
-// ─── GET /api/surveys ────────────────────────────────────────────────────────
 export const getSurveys = async (req, res) => {
   try {
     const { role, userId } = req.auth;
@@ -92,12 +79,10 @@ export const getSurveys = async (req, res) => {
     let surveys;
 
     if (role === 'admin' || role === 'manager' || role === 'chef de choeur') {
-      // Admin & staff → tous les sondages
       surveys = await Survey.find()
         .populate('createdBy', 'firstName lastName role')
         .sort({ createdAt: -1 });
     } else {
-      // Choriste → sondages actifs qui le concernent
       const user = await User.findById(userId).select('pupitre');
       if (!user) return res.status(404).json({ message: 'Utilisateur introuvable.' });
 
@@ -114,7 +99,6 @@ export const getSurveys = async (req, res) => {
   }
 };
 
-// ─── GET /api/surveys/:id ────────────────────────────────────────────────────
 export const getSurveyById = async (req, res) => {
   try {
     const survey = await Survey.findById(req.params.id)
@@ -122,7 +106,6 @@ export const getSurveyById = async (req, res) => {
 
     if (!survey) return res.status(404).json({ message: 'Sondage introuvable.' });
 
-    // Pour un choriste : vérifier que le sondage est actif et le concerne
     if (req.auth.role === 'choriste') {
       if (survey.statut !== 'actif') {
         return res.status(403).json({ message: 'Ce sondage n\'est pas disponible.' });
@@ -139,30 +122,25 @@ export const getSurveyById = async (req, res) => {
   }
 };
 
-// ─── POST /api/surveys/:id/repondre ──────────────────────────────────────────
 export const soumettreReponses = async (req, res) => {
   try {
-    const surveyId  = req.params.id;
+    const surveyId = req.params.id;
     const choristeId = req.auth.userId;
 
-    // 1. Récupérer le sondage
     const survey = await Survey.findById(surveyId);
-    if (!survey)               return res.status(404).json({ message: 'Sondage introuvable.' });
+    if (!survey) return res.status(404).json({ message: 'Sondage introuvable.' });
     if (survey.statut !== 'actif') return res.status(400).json({ message: 'Ce sondage n\'est plus actif.' });
 
-    // 2. Vérifier que le choriste est concerné
     const user = await User.findById(choristeId).select('pupitre');
     if (!estConcerne(survey, user)) {
       return res.status(403).json({ message: 'Ce sondage ne vous concerne pas.' });
     }
 
-    // 3. Vérifier que le choriste n'a pas déjà répondu
     const dejaRepondu = await SurveyResponse.findOne({ survey: surveyId, choriste: choristeId });
     if (dejaRepondu) {
       return res.status(409).json({ message: 'Vous avez déjà répondu à ce sondage.' });
     }
 
-    // 4. Valider les questions obligatoires
     const { reponses } = req.body; // [{ questionId, valeur }]
     if (!Array.isArray(reponses)) {
       return res.status(400).json({ message: 'Le champ "reponses" doit être un tableau.' });
@@ -177,9 +155,8 @@ export const soumettreReponses = async (req, res) => {
       }
     }
 
-    // 5. Créer la réponse
     const response = await SurveyResponse.create({
-      survey:   surveyId,
+      survey: surveyId,
       choriste: choristeId,
       reponses,
       soumisLe: new Date(),
@@ -187,7 +164,6 @@ export const soumettreReponses = async (req, res) => {
 
     res.status(201).json({ message: 'Réponses soumises avec succès.', response });
   } catch (err) {
-    // Duplicate key error (index unique)
     if (err.code === 11000) {
       return res.status(409).json({ message: 'Vous avez déjà répondu à ce sondage.' });
     }
@@ -195,7 +171,6 @@ export const soumettreReponses = async (req, res) => {
   }
 };
 
-// ─── GET /api/surveys/:id/resultats ──────────────────────────────────────────
 export const getResultats = async (req, res) => {
   try {
     const survey = await Survey.findById(req.params.id);
@@ -205,7 +180,6 @@ export const getResultats = async (req, res) => {
       .populate('choriste', 'firstName lastName pupitre');
     const nbRepondants = responses.length;
 
-    // Nombre de choristes actifs potentiellement concernés
     let queryBase = { role: 'choriste' };
     let nbChoristes;
 
@@ -218,37 +192,30 @@ export const getResultats = async (req, res) => {
       nbChoristes = await User.countDocuments(queryBase);
     }
 
-    // ─── Calcul des résultats par question ───────────────────────────────────
     const resultats = survey.questions.map(q => {
-      // 1. Récupérer les réponses brutes pour cette question
       const rawValues = responses
         .map(r => r.reponses.find(rep => rep.questionId === q.id)?.valeur)
         .filter(v => v !== null && v !== undefined && v !== '');
 
-      // nbReponses : nombre d'utilisateurs uniques ayant répondu à cette question
       const nbReponses = rawValues.length;
 
-      // 2. Aplatir pour le comptage (checkboxes)
       const flattenedValues = rawValues.flat();
 
-      // 3. Comptage des occurrences
       const counts = flattenedValues.reduce((acc, v) => {
         const key = String(v);
         acc[key] = (acc[key] || 0) + 1;
         return acc;
       }, {});
 
-      // 4. Construction des réponses détaillées
       let reponsesDetaillees;
 
       if (['radio', 'checkbox', 'select'].includes(q.type)) {
-        // Pour les questions à choix : on itère sur les options prédéfinies
         reponsesDetaillees = q.options.map(opt => {
           const count = counts[opt.valeur] || 0;
           return {
-            valeur:      opt.valeur,
-            label:       opt.label,
-            count:       count,
+            valeur: opt.valeur,
+            label: opt.label,
+            count: count,
             pourcentage: nbRepondants > 0 ? Math.round((count / nbRepondants) * 100) : 0,
           };
         });
@@ -264,9 +231,9 @@ export const getResultats = async (req, res) => {
 
       return {
         questionId: q.id,
-        question:   q.texte,
-        type:       q.type,
-        reponses:   reponsesDetaillees,
+        question: q.texte,
+        type: q.type,
+        reponses: reponsesDetaillees,
         nbReponses: nbReponses,
       };
     });
@@ -277,9 +244,9 @@ export const getResultats = async (req, res) => {
 
     res.json({
       survey: {
-        _id:    survey._id,
-        titre:  survey.titre,
-        type:   survey.type,
+        _id: survey._id,
+        titre: survey.titre,
+        type: survey.type,
         statut: survey.statut,
       },
       nbRepondants,
@@ -287,12 +254,12 @@ export const getResultats = async (req, res) => {
       tauxParticipation,
       resultats,
       reponsesDetaillees: responses.map(r => ({
-        _id:      r._id,
+        _id: r._id,
         choriste: r.choriste ? {
-          _id:       r.choriste._id,
+          _id: r.choriste._id,
           firstName: r.choriste.firstName,
-          lastName:  r.choriste.lastName,
-          pupitre:   r.choriste.pupitre,
+          lastName: r.choriste.lastName,
+          pupitre: r.choriste.pupitre,
         } : null,
         reponses: r.reponses,
         soumisLe: r.soumisLe,
@@ -348,7 +315,7 @@ export const updateSurvey = async (req, res) => {
 export const getMaReponse = async (req, res) => {
   try {
     const reponse = await SurveyResponse.findOne({
-      survey:   req.params.id,
+      survey: req.params.id,
       choriste: req.auth.userId,
     });
 
