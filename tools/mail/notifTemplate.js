@@ -342,7 +342,7 @@ export const createLeaveAcceptedEmailTemplate = (leave) => {
         box-shadow: 0 5px 15px rgba(75, 46, 46, 0.4);
         display: inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
   `;
@@ -394,13 +394,19 @@ export const createTestDateEmailTemplate = ({
   candidateId,
   assignedDate,
   assignedTime,
-  debutPause,
-  finPause,
+  closingDate, // NEW: Pass the closing date
 }) => {
   const subject = "Convocation à l'audition";
 
-  // Format date & time
+  // Format dates
   const formattedDate = new Date(assignedDate).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  const formattedClosing = new Date(closingDate).toLocaleDateString("fr-FR", {
     weekday: "long",
     year: "numeric",
     month: "long",
@@ -426,7 +432,6 @@ export const createTestDateEmailTemplate = ({
     </div>
   `;
 
-  // 🔧 UPDATED: Main audition details with friendly response invitation
   const bodyContent = `
     <div style="
       background:#f8f6f3;
@@ -442,6 +447,16 @@ export const createTestDateEmailTemplate = ({
       </div>
     </div>
 
+    <!-- 🛑 NEW: Expiration Notice -->
+    <div style="background:#fff5f5;padding:15px;border-radius:8px;margin:20px 0;border:1px solid #feb2b2;text-align:center;">
+      <p style="margin:0;color:#c53030;font-weight:bold;font-size:14px;">
+        ⚠️ DATE LIMITE DE RÉPONSE : ${formattedClosing.toUpperCase()}
+      </p>
+      <p style="margin:5px 0 0 0;color:#742a2a;font-size:13px;">
+        Au-delà de cette date, le lien ci-dessous expirera et votre place sera libérée.
+      </p>
+    </div>
+
     <div style="background:#fff9e6;padding:20px;border-radius:8px;margin:25px 0;border-left:4px solid #f39c12;">
       <h4 style="color:#b7750a;margin-top:0;font-size:16px;">🎵 Déroulement de l'audition</h4>
       <p style="color:#8b5a0a;margin:0;line-height:1.6;">
@@ -449,38 +464,34 @@ export const createTestDateEmailTemplate = ({
       </p>
     </div>
 
-    <!-- 🔧 UPDATED: Friendly response invitation (no deadline pressure) -->
-    <div style="text-align:center;margin:40px 0;padding:30px;background:#e8f5e8;border-radius:8px;">
-      <h3 style="color:#2d5a2d;margin-bottom:15px;font-size:20px;">💚 MERCI DE CONFIRMER VOTRE PRÉSENCE</h3>
+    <div style="text-align:center;margin:40px 0;padding:30px;background:#fefce8;border-radius:8px;border:1px solid #fef08a;">
+      <h3 style="color:#854d0e;margin-bottom:15px;font-size:19px;">🗓️ CONFIRMATION OU MODIFICATION</h3>
       
+      <p style="color:#a16207;font-size:15px;margin-bottom:20px;">
+        Veuillez cliquer sur le bouton ci-dessous pour confirmer votre présence ou demander un changement d'horaire/date.
+      </p>
+
       <a href="${responseUrl}" style="
         display:inline-block;
-        background:#28a745;
+        background:linear-gradient(135deg, #f59e0b, #d97706);
         color:white;
-        padding:15px 30px;
+        padding:16px 35px;
         text-decoration:none;
-        border-radius:8px;
+        border-radius:50px;
         font-weight:bold;
         font-size:16px;
-        margin:10px;
-        transition:background 0.3s ease;
-      ">Confirmation</a>
-      
+        box-shadow:0 10px 20px rgba(217, 119, 6, 0.2);
+        transition:all 0.3s ease;
+      ">Gérer ma convocation</a>
     </div>
 
-    <!-- ✅ KEEP AS IS: Original "Ce que vous devez faire" section -->
-    <div style="background:#e7f3ff;padding:20px;border-radius:6px;margin:20px 0;">
-      <h4 style="color:#0c5460;margin-top:0;">📋 Ce que vous devez faire :</h4>
-      <ol style="color:#333;line-height:1.6;">
-        <li><strong>Cliquez sur le bouton de confirmation</strong> ci-dessus</li>
-        <li><strong>Choisissez votre réponse :</strong>
-          <ul>
-            <li>✅ Confirmer votre présence</li>
-            <li>🔄 Demander un autre créneau</li>
-            <li>❌ Décliner (suppression définitive)</li>
-          </ul>
-        </li>
-      </ol>
+    <div style="background:#f0f9ff;padding:20px;border-radius:8px;margin:20px 0;border:1px solid #bae6fd;">
+      <h4 style="color:#0369a1;margin-top:0;font-size:15px;">📋 Instructions :</h4>
+      <ul style="color:#0c4a6e;line-height:1.6;font-size:14px;margin-bottom:0;">
+        <li>Cliquez sur le lien pour confirmer ou décliner</li>
+        <li>Si l'horaire ne vous convient pas, vous pourrez demander une modification sur la même page</li>
+        <li><strong>Attention :</strong> Toute demande doit être faite avant la date de clôture mentionnée plus haut.</li>
+      </ul>
     </div>
   `;
 
@@ -745,7 +756,7 @@ export const createChefPupitreNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -856,7 +867,7 @@ export const createNewChefPupitreNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -946,7 +957,7 @@ export const createChefAppointedNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace Chef
+        🎵 Connexion
       </a>
     </div>
 
@@ -1036,7 +1047,7 @@ export const createChefRemovedNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -1118,7 +1129,7 @@ export const createCoChefLeftNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
   `;
@@ -1195,7 +1206,7 @@ export const createCoChefNotificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -1333,7 +1344,7 @@ export const createManagerModificationTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -1537,7 +1548,7 @@ export const createNominationWarningTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -1700,7 +1711,7 @@ export const createManagerBroadcastTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -1754,7 +1765,7 @@ export const createChefPupitreMessageTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -2022,7 +2033,7 @@ export const createComprehensiveWarningTemplate = ({
         box-shadow:0 5px 15px rgba(75,46,46,0.4);
         display:inline-block;
       ">
-        🎵 Accéder à votre espace
+        🎵 Connexion
       </a>
     </div>
 
@@ -2188,6 +2199,181 @@ export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
       `;
       })
       .join("")}
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+
+//24 done
+export const createResetPasswordEmailTemplate = ({ firstName, lastName, resetLink }) => {
+  const subject = "Réinitialisation de votre mot de passe CSO";
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;">
+      Cher(e) <strong>${firstName} ${lastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;">
+      Nous avons reçu une demande de réinitialisation de votre mot de passe.
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="background:#f8f9fa;padding:20px;border-radius:8px;margin:20px 0;border-left:4px solid #007bff;">
+      <p style="color:#004085;margin-bottom:0;font-size:16px;">
+        Pour choisir un nouveau mot de passe, veuillez cliquer sur le bouton ci-dessous :
+      </p>
+    </div>
+
+    <div style="text-align:center;margin:35px 0;">
+      <a href="${resetLink}" target="_blank" style="
+        background: linear-gradient(135deg, rgba(193,154,107,1), rgba(75,46,46,1));
+        color:white;padding:16px 50px;font-size:18px;font-weight:bold;
+        text-decoration:none;border-radius:50px;
+        box-shadow:0 8px 25px rgba(75,46,46,0.4);
+        display:inline-block;
+        transition:all 0.3s ease;
+      ">
+        🔒 Réinitialiser mon mot de passe
+      </a>
+    </div>
+
+    <div style="background:#fff3cd;padding:15px;border-radius:6px;margin:25px 0;border:1px solid #ffeaa7;">
+      <p style="margin:0;color:#856404;font-size:14px;">
+        <strong>📌 Important :</strong> Ce lien expirera dans <strong>1 heure</strong>. 
+        Si vous n'avez pas demandé cette réinitialisation, veuillez ignorer cet e-mail.
+      </p>
+    </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+
+
+
+export const createRepetitionCancellationTemplate = ({
+  choristeFirstName,
+  choristeLastName,
+  managerName,
+  repetition,
+  reason
+}) => {
+  const subject = "⚠️ ANNULATION : Répétition annulée";
+
+  const formattedDate = new Date(repetition.date).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#721c24;">
+      Cher(e) <strong>${choristeFirstName} ${choristeLastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#721c24;font-weight:bold;">
+      Nous vous informons qu'une répétition a été ANNULÉE par ${managerName}.
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="
+      background:#f8d7da;
+      padding:25px;
+      border-radius:8px;
+      margin:25px 0;
+      border-left:4px solid #f5c6cb;
+    ">
+      <h3 style="color:#721c24;margin-top:0;font-size:18px;">Détails de la répétition annulée</h3>
+      
+      <div style="background:white;padding:20px;border-radius:6px;margin:15px 0;">
+        <p style="margin:8px 0;"><strong>Date :</strong> ${formattedDate}</p>
+        <p style="margin:8px 0;"><strong>Horaire initial :</strong> ${repetition.startTime} - ${repetition.endTime}</p>
+        <p style="margin:8px 0;"><strong>Lieu :</strong> ${repetition.location}</p>
+        ${repetition.concert ? `<p style="margin:8px 0;"><strong>Concert :</strong> ${repetition.concert.title}</p>` : ""}
+      </div>
+      
+      ${reason ? `
+        <div style="margin-top:15px;padding:15px;background:#fff;border-radius:4px;border:1px solid #f5c6cb;">
+          <p style="margin:0;color:#721c24;"><strong>Motif de l'annulation :</strong> ${reason}</p>
+        </div>
+      ` : ""}
+    </div>
+
+    <p style="font-size:14px;color:#6d5b4c;">
+      Veuillez prendre note de cette annulation et mettre à jour votre calendrier. 
+      Nous nous excusons pour tout inconvénient causé.
+    </p>
+
+    <div style="text-align:center;margin:30px 0;">
+      <a href="${FRONTEND_URL}/auth/signin" target="_blank" style="
+        background: linear-gradient(135deg, #721c24, #4b2e2e);
+        color:white;padding:14px 40px;font-size:16px;font-weight:bold;
+        text-decoration:none;border-radius:50px;
+        box-shadow:0 5px 15px rgba(114,28,36,0.4);
+        display:inline-block;
+      ">
+        🌐 Connexion
+      </a>
+    </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+
+// ✅ Create subgroup announcement template
+export const createSubgroupAnnouncementTemplate = ({
+  choristeFirstName,
+  choristeLastName,
+  subgroupName,
+  subgroupType,
+  managerName,
+  messageContent
+}) => {
+  const subject = `[${subgroupName}] Nouvelle annonce`;
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;">
+      Cher(e) <strong>${choristeFirstName} ${choristeLastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;">
+      Vous avez reçu une nouvelle annonce concernant le groupe <strong>${subgroupName}</strong> (${subgroupType}).
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="background:#f8f6f3;padding:25px;border-radius:8px;margin:25px 0;border-left:4px solid #d4a574;white-space: pre-wrap;">
+      ${messageContent}
+    </div>
+
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
+      <p style="font-size:14px;color:#6d5b4c;margin:0;">
+        <strong>Envoyé par :</strong> ${managerName}
+      </p>
+    </div>
+
+    <div style="text-align:center;margin:35px 0;">
+      <a href="${FRONTEND_URL}/dashboard" target="_blank" style="
+        background: linear-gradient(135deg, rgba(193,154,107,1), rgba(75,46,46,1));
+        color:white;padding:14px 40px;font-size:16px;font-weight:bold;
+        text-decoration:none;border-radius:50px;
+        box-shadow:0 5px 15px rgba(75,46,46,0.4);
+        display:inline-block;
+      ">
+        Accéder à mon espace
+      </a>
+    </div>
   `;
 
   return {

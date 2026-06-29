@@ -400,6 +400,10 @@ export const getMembershipSubmissions = async (req, res) => {
       phoneCountryCode: 1,
       isAuditioned: 1,
       auditionnedAt: 1,
+      convocationStatus: 1,
+      requestedNewTime: 1,
+      convocationResponseDate: 1,
+      convocationDeadline: 1,
     });
 
     // If requesting auditioned candidates, populate evaluation data

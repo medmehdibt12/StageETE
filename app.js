@@ -24,6 +24,9 @@ import chefPupitreRoutes from './routes/admin/chefPupitreRoutes.js';
 import eliminationRoutes from "./routes/admin/eliminationRoutes.js";
 import commitmentChartRoutes from './routes/admin/commitmentChartRoutes.js';
 import messageRoutes from './routes/admin/messageRoutes.js';
+import surveyRoutes  from './routes/surveyRoutes.js';
+import subgroupRoutes from './routes/admin/subgroupRoutes.js';
+
 
 
 import { scheduleRepetitionReminders } from "./tools/cron/repetitionReminderJob.js";
@@ -63,6 +66,9 @@ app.use('/chef-pupitre', chefPupitreRoutes);
 app.use('/elimination', eliminationRoutes);
 app.use('/commitment-charts', commitmentChartRoutes);
 app.use('/messages', messageRoutes);
+app.use('/surveys',  surveyRoutes);
+app.use('/subgroups', subgroupRoutes);
+
 
 
 // Cron job pour les rappels de répétition

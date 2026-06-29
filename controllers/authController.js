@@ -1,10 +1,11 @@
+import { OAuth2Client } from "google-auth-library";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/userModel.js";
 import { JWT_SECRET, FRONTEND_URL } from "../config.js";
 import crypto from "crypto";
 import { sendNotification } from "../tools/mail/mailNotif.js";
-import { generateEmailTemplate } from "../tools/mail/notifTemplate.js"; // Adjust path if needed
+import { generateEmailTemplate, createResetPasswordEmailTemplate } from "../tools/mail/notifTemplate.js"; // Adjust path if needed
 
 ///////////////////////// LOGIN (All roles) /////////////////////////
 export const login = async (req, res) => {
@@ -479,5 +480,156 @@ export const confirmEmail = async (req, res) => {
   } catch (err) {
     console.error("Erreur dans confirmEmail:", err);
     return res.status(500).json({ message: "Erreur serveur" });
+  }
+};
+
+///////////////////////// FORGOT PASSWORD /////////////////////////
+export const forgotPassword = async (req, res) => {
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({ message: "Veuillez fournir une adresse email." });
+  }
+
+  try {
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return res.status(404).json({ message: "Aucun utilisateur trouvé avec cet email." });
+    }
+
+    if (user.isLocked) {
+      return res.status(403).json({ message: "Ce compte est verrouillé." });
+    }
+
+    // Generate reset token
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    // Save token to user
+    user.resetPasswordToken = resetToken;
+    user.resetPasswordExpires = resetExpires;
+    await user.save();
+
+    // Create reset link
+    const resetLink = `${FRONTEND_URL}/reset-password?token=${resetToken}`;
+
+    // Generate email
+    const { subject, htmlContent, attachments } = createResetPasswordEmailTemplate({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      resetLink,
+    });
+
+    // Send email
+    await sendNotification({
+      email: user.email,
+      subject,
+      htmlContent,
+      attachments,
+    });
+
+    res.status(200).json({ message: "Email de réinitialisation envoyé avec succès." });
+  } catch (error) {
+    console.error("Error in forgotPassword:", error);
+    res.status(500).json({ message: "Erreur serveur lors de la demande de réinitialisation." });
+  }
+};
+
+///////////////////////// RESET PASSWORD /////////////////////////
+export const resetPassword = async (req, res) => {
+  const { token, newPassword } = req.body;
+
+  if (!token || !newPassword) {
+    return res.status(400).json({ message: "Token et nouveau mot de passe requis." });
+  }
+
+  try {
+    const user = await User.findOne({
+      resetPasswordToken: token,
+      resetPasswordExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: "Lien de réinitialisation invalide ou expiré." });
+    }
+
+    // Hash the new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    // Update user password and clear tokens
+    user.password = hashedPassword;
+    user.resetPasswordToken = null;
+    user.resetPasswordExpires = null;
+    
+    await user.save();
+
+    res.status(200).json({ message: "Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter." });
+  } catch (error) {
+    console.error("Error in resetPassword:", error);
+    res.status(500).json({ message: "Erreur serveur lors de la réinitialisation du mot de passe." });
+  }
+};
+
+///////////////////////// GOOGLE VERIFY /////////////////////////
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+export const verifyGoogleToken = async (req, res) => {
+  const { credential } = req.body;
+
+  if (!credential) {
+    return res.status(400).json({ message: "ID Token manquant" });
+  }
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    const email = payload["email"];
+
+    if (!email) {
+      return res.status(400).json({ message: "Email non trouvé dans le jeton" });
+    }
+
+    let user = await User.findOne({ email });
+
+    if (user) {
+      if (user.memberstatus === "Pending") {
+        return res.status(409).json({
+          message: "Une candidature avec cet email est déjà enregistrée.",
+          applicationStatus: "Pending",
+        });
+      }
+      if (user.memberstatus === "Accepted") {
+        return res.status(409).json({
+          message: "Vous êtes déjà membre du CSO.",
+          applicationStatus: "Accepted",
+        });
+      }
+      // If user exists but not member yet, confirm email
+      user.emailConfirmed = true;
+      await user.save();
+    } else {
+      // Create new candidate user
+      user = await User.create({
+        email,
+        firstName: payload["given_name"] || "En attente",
+        lastName: payload["family_name"] || "En attente",
+        motivation: "En attente de saisie",
+        emailConfirmed: true,
+        role: "candidate",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      email: user.email,
+      message: "Email vérifié avec succès via Google.",
+    });
+  } catch (err) {
+    console.error("Erreur vérification Google:", err);
+    return res.status(401).json({ message: "Échec de l'authentification Google." });
   }
 };

@@ -764,3 +764,76 @@ const getAbsenceReasonMessage = (reason) => {
       return 'Absent';
   }
 };
+
+export const getCurrentConcertOeuvres = async (req, res) => {
+  try {
+    const choristeId = req.auth.userId;
+    const user = await User.findById(choristeId);
+    
+    // Allow manager/admin to see it as well just in case, but filter defaults to choriste logic
+    // If we strictly want only choriste:
+    if (!user) {
+      return res.status(404).json({ message: "Utilisateur non trouvé." });
+    }
+
+    // Find all upcoming concerts to find the first one relevant to the user's pupitre
+    const upcomingConcerts = await Concert.find({ 
+      dateHeure: { $gte: new Date() } 
+    }).sort({ dateHeure: 1 }).populate('programme');
+
+    let currentConcert = null;
+    const userPupitre = user.pupitre || 'tutti';
+
+    for (const concert of upcomingConcerts) {
+      // Check if there are repetitions for this concert
+      const repetitionsCount = await Repetition.countDocuments({ concert: concert._id });
+      
+      if (repetitionsCount === 0) {
+        // If no repetitions yet, assume it's for everyone (could be far in the future)
+        currentConcert = concert;
+        break;
+      }
+
+      // If repetitions exist, check if any include the user's pupitre
+      const hasRepetitionForPupitre = await Repetition.exists({
+        concert: concert._id,
+        pupitres: userPupitre
+      });
+
+      if (hasRepetitionForPupitre) {
+        currentConcert = concert;
+        break;
+      }
+    }
+
+    if (!currentConcert) {
+      return res.status(404).json({ message: "Aucun concert à venir programmé pour votre pupitre." });
+    }
+
+    // Filter oeuvres to only return media for the user's pupitre and 'tutti'
+    const filteredOeuvres = currentConcert.programme.map(oeuvre => {
+      const filteredMedia = oeuvre.pupitreMedia.filter(
+        media => media.pupitre === userPupitre || media.pupitre === 'tutti'
+      );
+      
+      const oeuvreObj = oeuvre.toObject();
+      oeuvreObj.pupitreMedia = filteredMedia;
+      return oeuvreObj;
+    });
+
+    res.json({
+      concert: {
+        _id: currentConcert._id,
+        title: currentConcert.title,
+        dateHeure: currentConcert.dateHeure,
+        location: currentConcert.location,
+        poster: currentConcert.poster
+      },
+      oeuvres: filteredOeuvres
+    });
+
+  } catch (error) {
+    console.error("Erreur récupération œuvres du concert actuel:", error);
+    res.status(500).json({ message: "Erreur serveur." });
+  }
+};

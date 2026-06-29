@@ -35,11 +35,40 @@ export const getConvocationResponse = async (req, res) => {
     // Get audition slot
     const auditionSlot = await AuditionSlot.findOne({ candidate: candidateId });
 
-    // 🎯 HANDLE ALL CONVOCATION STATUSES (48h deadline logic REMOVED)
+    // Check closing date using slot's paramId or fallback to latest
+    let auditionParams = null;
+    if (auditionSlot && auditionSlot.paramId) {
+      auditionParams = await AuditionParams.findById(auditionSlot.paramId);
+    } else {
+      auditionParams = await AuditionParams.findOne().sort({ createdAt: -1 });
+    }
+
+    if (auditionParams && auditionParams.closingDate && new Date() > new Date(auditionParams.closingDate)) {
+      // If the candidate HAS NOT responded yet, they are truly expired
+      if (candidate.convocationStatus === 'Sent') {
+        return res.status(200).json({ 
+          message: "La date de clôture des auditions est dépassée. Vous ne pouvez plus répondre.",
+          status: 'expired',
+          closingDate: auditionParams.closingDate
+        });
+      }
+      
+      // If they ALREADY responded, let them see their status but mark as closed
+      // This will fall through to the switch below, but we'll add isClosed: true to each response
+      res.locals.isClosed = true;
+      res.locals.closingDate = auditionParams.closingDate;
+    }
+
+    // 🎯 HANDLE ALL CONVOCATION STATUSES
+    let responseData = {
+      isClosed: res.locals.isClosed || false,
+      closingDate: res.locals.closingDate || null
+    };
+
     switch (candidate.convocationStatus) {
       case 'Sent':
-        // Still pending response (no deadline check)
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'pending_response',
           candidate: {
             firstName: candidate.firstName,
@@ -52,11 +81,12 @@ export const getConvocationResponse = async (req, res) => {
             endTime: auditionSlot.endTime
           } : null,
           message: "Veuillez confirmer votre présence."
-        });
+        };
+        break;
 
       case 'Confirmed':
-        // ✅ ALREADY CONFIRMED
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'confirmed',
           candidate: {
             firstName: candidate.firstName,
@@ -69,11 +99,12 @@ export const getConvocationResponse = async (req, res) => {
             endTime: auditionSlot.endTime
           } : null,
           message: "Votre présence a été confirmée avec succès!"
-        });
+        };
+        break;
 
       case 'Declined':
-        // ❌ ALREADY DECLINED
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'declined',
           candidate: {
             firstName: candidate.firstName,
@@ -82,11 +113,12 @@ export const getConvocationResponse = async (req, res) => {
           },
           auditionSlot: null,
           message: "Votre candidature a été déclinée et supprimée du système."
-        });
+        };
+        break;
 
       case 'RescheduleRequested':
-        // 🔄 RESCHEDULE DIFFERENT DAY REQUESTED
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'rescheduled_different_day',
           candidate: {
             firstName: candidate.firstName,
@@ -95,11 +127,12 @@ export const getConvocationResponse = async (req, res) => {
           },
           auditionSlot: null,
           message: "Votre demande de changement de jour a été enregistrée. Nous vous contacterons bientôt avec un nouveau créneau."
-        });
+        };
+        break;
 
       case 'RescheduledSameDay':
-        // 🎯 NEW: SAME DAY RESCHEDULE PENDING APPROVAL
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'rescheduled_same_day_pending',
           candidate: {
             firstName: candidate.firstName,
@@ -113,11 +146,12 @@ export const getConvocationResponse = async (req, res) => {
           } : null,
           requestedNewTime: candidate.requestedNewTime,
           message: "Votre demande de nouveau créneau est en cours de traitement. Vous serez contacté bientôt."
-        });
+        };
+        break;
 
       case 'Expired':
-        // 🔄 MOVED TO PENDING (after 24h on audition day)
-        return res.status(200).json({
+        responseData = {
+          ...responseData,
           status: 'expired_moved_pending',
           candidate: {
             firstName: candidate.firstName,
@@ -126,7 +160,8 @@ export const getConvocationResponse = async (req, res) => {
           },
           auditionSlot: null,
           message: "Votre convocation a expiré et vous avez été remis en liste d'attente pour une prochaine session."
-        });
+        };
+        break;
 
       default:
         return res.status(400).json({
@@ -134,6 +169,8 @@ export const getConvocationResponse = async (req, res) => {
           message: "Statut de convocation invalide."
         });
     }
+
+    return res.status(200).json(responseData);
 
   } catch (error) {
     console.error('Error fetching convocation response:', error);
@@ -150,6 +187,24 @@ export const handleConvocationResponse = async (req, res) => {
     const candidate = await User.findById(candidateId);
     if (!candidate || candidate.role !== 'candidate') {
       return res.status(404).json({ message: "Candidat introuvable." });
+    }
+
+    // Get audition slot
+    const auditionSlot = await AuditionSlot.findOne({ candidate: candidateId });
+
+    // Check closing date using slot's paramId or fallback to latest
+    let auditionParams = null;
+    if (auditionSlot && auditionSlot.paramId) {
+      auditionParams = await AuditionParams.findById(auditionSlot.paramId);
+    } else {
+      auditionParams = await AuditionParams.findOne().sort({ createdAt: -1 });
+    }
+
+    if (auditionParams && auditionParams.closingDate && new Date() > new Date(auditionParams.closingDate)) {
+      return res.status(403).json({ 
+        message: "La date de clôture des auditions est dépassée. L'action est impossible.",
+        status: 'expired'
+      });
     }
 
     // 🎯 PREVENT double actions (only if trying to take a NEW action)
@@ -206,24 +261,24 @@ export const handleConvocationResponse = async (req, res) => {
         }
         
         if (rescheduleType === 'different_day') {
-          // console.log(`📅 Candidate ${candidateId} requesting different day reschedule`);
+          // Candidate wants another day -> Back to Pending
+          candidate.memberstatus = 'Pending';
+          candidate.convocationStatus = 'RescheduleRequested';
+          candidate.testDate = null;
+          candidate.rescheduleReason = reason || null;
+          candidate.convocationResponseDate = responseDate;
+          await candidate.save();
           
-          await User.findByIdAndUpdate(candidateId, {
-            memberstatus: 'Pending',
-            convocationStatus: 'RescheduleRequested',
-            convocationResponseDate: responseDate,
-            requestedNewTime: null
-          });
-
-          // Remove current audition slot
+          // IMPORTANT: Delete the old slot to free it up
           await AuditionSlot.deleteOne({ candidate: candidateId });
           
-          return res.status(200).json({
-            message: "Votre demande de changement de jour a été enregistrée. Vous serez contacté pour un nouveau créneau.",
-            status: 'rescheduled_different_day'
+          return res.status(200).json({ 
+            message: "Votre demande de reprogrammation a été enregistrée. Vous retournez en liste d'attente pour une prochaine session.",
+            status: 'rescheduled_different_day' 
           });
           
         } else if (rescheduleType === 'same_day') {
+          // Candidate wants another hour same day -> Pick new slot immediately
           if (!newStartTime) {
             return res.status(400).json({ message: "Heure de début requise pour le même jour." });
           }
@@ -234,18 +289,31 @@ export const handleConvocationResponse = async (req, res) => {
             return res.status(400).json({ message: "Format d'heure invalide. Utilisez le format HH:00." });
           }
           
-          // console.log(`⏰ Candidate ${candidateId} requesting same day time change to ${newStartTime}`);
+          // Calculate and validate end time
+          const requestedNewEndTime = calculateEndTime(newStartTime);
           
-          await User.findByIdAndUpdate(candidateId, {
-            convocationStatus: 'RescheduledSameDay',
-            requestedNewTime: newStartTime,
-            convocationResponseDate: responseDate
-          });
+          const startMinutes = parseInt(newStartTime.split(':')[0]) * 60 + parseInt(newStartTime.split(':')[1]);
+          const endMinutes = parseInt(requestedNewEndTime.split(':')[0]) * 60 + parseInt(requestedNewEndTime.split(':')[1]);
+          
+          if (endMinutes <= startMinutes) {
+            return res.status(400).json({ message: "L'heure de fin souhaitée doit être après l'heure de début de reprogrammation." });
+          }
+
+          candidate.memberstatus = 'Pending'; 
+          candidate.convocationStatus = 'RescheduledSameDay';
+          candidate.requestedNewTime = newStartTime;
+          candidate.requestedNewEndTime = requestedNewEndTime;
+          candidate.rescheduleReason = reason || null;
+          candidate.convocationResponseDate = responseDate;
+          candidate.testDate = null;
+          await candidate.save();
+
+          // Remove current audition slot so they can be re-programmed
+          await AuditionSlot.deleteOne({ candidate: candidateId });
           
           return res.status(200).json({
-            message: "Votre demande de nouveau créneau a été envoyée à l'administration. Vous serez contacté bientôt.",
-            status: 'rescheduled_same_day_pending',
-            requestedTime: newStartTime
+            message: "Votre demande de nouveau créneau a été envoyée. Vous retournez en attente de programmation.",
+            status: 'rescheduled_same_day'
           });
           
         } else {
@@ -277,6 +345,21 @@ export const getAvailableTimes = async (req, res) => {
       return res.status(404).json({ 
         message: "Créneau d'audition introuvable.",
         error: "SLOT_NOT_FOUND"
+      });
+    }
+
+    // Check closing date
+    let auditionParamsForCheck = null;
+    if (currentSlot.paramId) {
+      auditionParamsForCheck = await AuditionParams.findById(currentSlot.paramId);
+    } else {
+      auditionParamsForCheck = await AuditionParams.findOne().sort({ createdAt: -1 });
+    }
+
+    if (auditionParamsForCheck && auditionParamsForCheck.closingDate && new Date() > new Date(auditionParamsForCheck.closingDate)) {
+      return res.status(403).json({ 
+        message: "La date de clôture des auditions est dépassée.",
+        status: 'expired'
       });
     }
     
@@ -481,7 +564,10 @@ export const processReminderSystem = async () => {
 export const calculateEndTime = (startTime) => {
   try {
     const [hour, minute] = startTime.split(':').map(Number);
-    const endHour = hour + 1; // 1-hour slots
+    let endHour = hour + 1; // 1-hour slots
+    if (endHour >= 24) {
+      endHour = endHour % 24;
+    }
     return `${endHour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
   } catch (error) {
     console.error('❌ Error calculating end time:', error);

@@ -10,7 +10,10 @@ import { createTimeUpdateEmailTemplate, createRescheduleRejectionEmailTemplate }
 const calculateEndTime = (startTime) => {
   try {
     const [hour, minute] = startTime.split(':').map(Number);
-    const endHour = hour + 1; // 1-hour slots
+    let endHour = hour + 1; // 1-hour slots
+    if (endHour >= 24) {
+      endHour = endHour % 24;
+    }
     return `${endHour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
   } catch (error) {
     console.error('❌ Error calculating end time:', error);
@@ -31,7 +34,7 @@ export const getAllRescheduleRequests = async (req, res) => {
     // Get same day reschedule requests with their slots
     const sameDayRequests = await User.find({
       convocationStatus: 'RescheduledSameDay'
-    }).select('firstName lastName email requestedNewTime convocationResponseDate');
+    }).select('firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate');
 
     // Get current slots for same day requests
     const sameDayWithSlots = [];
@@ -50,6 +53,7 @@ export const getAllRescheduleRequests = async (req, res) => {
           endTime: currentSlot.endTime
         } : null,
         requestedTime: candidate.requestedNewTime,
+        requestedEndTime: candidate.requestedNewEndTime || calculateEndTime(candidate.requestedNewTime),
         requestDate: candidate.convocationResponseDate
       });
     }
@@ -111,7 +115,7 @@ export const getSameDayRescheduleRequests = async (req, res) => {
 
     const candidates = await User.find({
       convocationStatus: 'RescheduledSameDay'
-    }).select('firstName lastName email requestedNewTime convocationResponseDate');
+    }).select('firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate');
 
     // Get their current audition slots
     const requestsWithSlots = [];
@@ -130,6 +134,7 @@ export const getSameDayRescheduleRequests = async (req, res) => {
           endTime: currentSlot.endTime
         } : null,
         requestedTime: candidate.requestedNewTime,
+        requestedEndTime: candidate.requestedNewEndTime || calculateEndTime(candidate.requestedNewTime),
         requestDate: candidate.convocationResponseDate
       });
     }
@@ -183,7 +188,15 @@ export const approveSameDayReschedule = async (req, res) => {
     }
 
     // Calculate new end time
-    const newEndTime = calculateEndTime(newStartTime);
+    const newEndTime = candidate.requestedNewEndTime || calculateEndTime(newStartTime);
+    
+    // 🎯 Added Control: end time must be after start time
+    const startMinutes = parseInt(newStartTime.split(':')[0]) * 60 + parseInt(newStartTime.split(':')[1]);
+    const endMinutes = parseInt(newEndTime.split(':')[0]) * 60 + parseInt(newEndTime.split(':')[1]);
+    
+    if (endMinutes <= startMinutes) {
+      return res.status(400).json({ message: "L'heure de fin doit être après l'heure de début de reprogrammation." });
+    }
     
     // Update the slot
     await AuditionSlot.findByIdAndUpdate(currentSlot._id, {

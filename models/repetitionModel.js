@@ -89,6 +89,14 @@ const repetitionSchema = new mongoose.Schema({
   }],
 
 
+  isCancelled: {
+    type: Boolean,
+    default: false,
+  },
+  cancellationReason: {
+    type: String,
+    trim: true,
+  },
 }, { timestamps: true });
 
 export default mongoose.model("Repetition", repetitionSchema);

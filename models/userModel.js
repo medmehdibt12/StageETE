@@ -191,6 +191,16 @@ const userSchema = new mongoose.Schema({
     default: null,
   },
 
+  resetPasswordToken: {
+    type: String,
+    default: null,
+  },
+
+  resetPasswordExpires: {
+    type: Date,
+    default: null,
+  },
+
   convocationStatus: {
     type: String,
     enum: [
@@ -217,6 +227,16 @@ const userSchema = new mongoose.Schema({
 
   // Add this field for same-day reschedule requests
   requestedNewTime: {
+    type: String,
+    required: false,
+  },
+  requestedNewEndTime: {
+    type: String,
+    required: false,
+  },
+
+  // NEW: Store why the candidate needs a reschedule
+  rescheduleReason: {
     type: String,
     required: false,
   },
