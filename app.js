@@ -83,7 +83,7 @@ startReminderSystem();
 mongoose
   .connect(MONGO_URI)
   .then(async () => {
-    console.log("Connected to database choeur_cso_bd");
+    console.log("Connected to database:", mongoose.connection.name);
     try {
       await restoreExpiredLeaves();
       // console.log("Congés expirés restaurés.");
