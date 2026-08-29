@@ -1,9 +1,9 @@
 // controllers/convocationController.js
-import User from '../models/userModel.js';
-import AuditionSlot from '../models/auditionSlotModel.js';
-import AuditionParams from '../models/auditionParamsModel.js';
+import User from "../models/userModel.js";
+import AuditionSlot from "../models/auditionSlotModel.js";
+import AuditionParams from "../models/auditionParamsModel.js";
 import { sendNotification } from "../tools/mail/mailNotif.js";
-import { createReminderEmailTemplate } from "../tools/mail/notifTemplate.js"
+import { createReminderEmailTemplate } from "../tools/mail/notifTemplate.js";
 
 // Helper function: Complete candidate deletion
 const handleConvocationDecline = async (candidateId) => {
@@ -11,13 +11,13 @@ const handleConvocationDecline = async (candidateId) => {
     // Delete from all related collections
     await Promise.all([
       AuditionSlot.deleteMany({ candidate: candidateId }),
-      User.findByIdAndDelete(candidateId)
+      User.findByIdAndDelete(candidateId),
       // Add other collections if needed (applications, documents, etc.)
     ]);
-    
+
     // console.log(`✅ Candidate ${candidateId} completely removed from system`);
   } catch (error) {
-    console.error('❌ Error deleting candidate:', error);
+    console.error("❌ Error deleting candidate:", error);
     throw error;
   }
 };
@@ -28,7 +28,7 @@ export const getConvocationResponse = async (req, res) => {
     const { candidateId } = req.params;
 
     const candidate = await User.findById(candidateId);
-    if (!candidate || candidate.role !== 'candidate') {
+    if (!candidate || candidate.role !== "candidate") {
       return res.status(404).json({ message: "Candidat introuvable." });
     }
 
@@ -43,16 +43,21 @@ export const getConvocationResponse = async (req, res) => {
       auditionParams = await AuditionParams.findOne().sort({ createdAt: -1 });
     }
 
-    if (auditionParams && auditionParams.closingDate && new Date() > new Date(auditionParams.closingDate)) {
+    if (
+      auditionParams &&
+      auditionParams.closingDate &&
+      new Date() > new Date(auditionParams.closingDate)
+    ) {
       // If the candidate HAS NOT responded yet, they are truly expired
-      if (candidate.convocationStatus === 'Sent') {
-        return res.status(200).json({ 
-          message: "La date de clôture des auditions est dépassée. Vous ne pouvez plus répondre.",
-          status: 'expired',
-          closingDate: auditionParams.closingDate
+      if (candidate.convocationStatus === "Sent") {
+        return res.status(200).json({
+          message:
+            "La date de clôture des auditions est dépassée. Vous ne pouvez plus répondre.",
+          status: "expired",
+          closingDate: auditionParams.closingDate,
         });
       }
-      
+
       // If they ALREADY responded, let them see their status but mark as closed
       // This will fall through to the switch below, but we'll add isClosed: true to each response
       res.locals.isClosed = true;
@@ -62,118 +67,126 @@ export const getConvocationResponse = async (req, res) => {
     // 🎯 HANDLE ALL CONVOCATION STATUSES
     let responseData = {
       isClosed: res.locals.isClosed || false,
-      closingDate: res.locals.closingDate || null
+      closingDate: res.locals.closingDate || null,
     };
 
     switch (candidate.convocationStatus) {
-      case 'Sent':
+      case "Sent":
         responseData = {
           ...responseData,
-          status: 'pending_response',
+          status: "pending_response",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
-          auditionSlot: auditionSlot ? {
-            date: auditionSlot.date,
-            startTime: auditionSlot.startTime,
-            endTime: auditionSlot.endTime
-          } : null,
-          message: "Veuillez confirmer votre présence."
+          auditionSlot: auditionSlot
+            ? {
+                date: auditionSlot.date,
+                startTime: auditionSlot.startTime,
+                endTime: auditionSlot.endTime,
+              }
+            : null,
+          message: "Veuillez confirmer votre présence.",
         };
         break;
 
-      case 'Confirmed':
+      case "Confirmed":
         responseData = {
           ...responseData,
-          status: 'confirmed',
+          status: "confirmed",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
-          auditionSlot: auditionSlot ? {
-            date: auditionSlot.date,
-            startTime: auditionSlot.startTime,
-            endTime: auditionSlot.endTime
-          } : null,
-          message: "Votre présence a été confirmée avec succès!"
+          auditionSlot: auditionSlot
+            ? {
+                date: auditionSlot.date,
+                startTime: auditionSlot.startTime,
+                endTime: auditionSlot.endTime,
+              }
+            : null,
+          message: "Votre présence a été confirmée avec succès!",
         };
         break;
 
-      case 'Declined':
+      case "Declined":
         responseData = {
           ...responseData,
-          status: 'declined',
+          status: "declined",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
           auditionSlot: null,
-          message: "Votre candidature a été déclinée et supprimée du système."
+          message: "Votre candidature a été déclinée et supprimée du système.",
         };
         break;
 
-      case 'RescheduleRequested':
+      case "RescheduleRequested":
         responseData = {
           ...responseData,
-          status: 'rescheduled_different_day',
+          status: "rescheduled_different_day",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
           auditionSlot: null,
-          message: "Votre demande de changement de jour a été enregistrée. Nous vous contacterons bientôt avec un nouveau créneau."
+          message:
+            "Votre demande de changement de jour a été enregistrée. Nous vous contacterons bientôt avec un nouveau créneau.",
         };
         break;
 
-      case 'RescheduledSameDay':
+      case "RescheduledSameDay":
         responseData = {
           ...responseData,
-          status: 'rescheduled_same_day_pending',
+          status: "rescheduled_same_day_pending",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
-          auditionSlot: auditionSlot ? {
-            date: auditionSlot.date,
-            startTime: auditionSlot.startTime,
-            endTime: auditionSlot.endTime
-          } : null,
+          auditionSlot: auditionSlot
+            ? {
+                date: auditionSlot.date,
+                startTime: auditionSlot.startTime,
+                endTime: auditionSlot.endTime,
+              }
+            : null,
           requestedNewTime: candidate.requestedNewTime,
-          message: "Votre demande de nouveau créneau est en cours de traitement. Vous serez contacté bientôt."
+          message:
+            "Votre demande de nouveau créneau est en cours de traitement. Vous serez contacté bientôt.",
         };
         break;
 
-      case 'Expired':
+      case "Expired":
         responseData = {
           ...responseData,
-          status: 'expired_moved_pending',
+          status: "expired_moved_pending",
           candidate: {
             firstName: candidate.firstName,
             lastName: candidate.lastName,
-            email: candidate.email
+            email: candidate.email,
           },
           auditionSlot: null,
-          message: "Votre convocation a expiré et vous avez été remis en liste d'attente pour une prochaine session."
+          message:
+            "Votre convocation a expiré et vous avez été remis en liste d'attente pour une prochaine session.",
         };
         break;
 
       default:
         return res.status(400).json({
-          status: 'error',
-          message: "Statut de convocation invalide."
+          status: "error",
+          message: "Statut de convocation invalide.",
         });
     }
 
     return res.status(200).json(responseData);
-
   } catch (error) {
-    console.error('Error fetching convocation response:', error);
+    console.error("Error fetching convocation response:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };
@@ -185,7 +198,7 @@ export const handleConvocationResponse = async (req, res) => {
     const { action, reason, rescheduleType, newStartTime } = req.body;
 
     const candidate = await User.findById(candidateId);
-    if (!candidate || candidate.role !== 'candidate') {
+    if (!candidate || candidate.role !== "candidate") {
       return res.status(404).json({ message: "Candidat introuvable." });
     }
 
@@ -200,107 +213,134 @@ export const handleConvocationResponse = async (req, res) => {
       auditionParams = await AuditionParams.findOne().sort({ createdAt: -1 });
     }
 
-    if (auditionParams && auditionParams.closingDate && new Date() > new Date(auditionParams.closingDate)) {
-      return res.status(403).json({ 
-        message: "La date de clôture des auditions est dépassée. L'action est impossible.",
-        status: 'expired'
+    if (
+      auditionParams &&
+      auditionParams.closingDate &&
+      new Date() > new Date(auditionParams.closingDate)
+    ) {
+      return res.status(403).json({
+        message:
+          "La date de clôture des auditions est dépassée. L'action est impossible.",
+        status: "expired",
       });
     }
 
     // 🎯 PREVENT double actions (only if trying to take a NEW action)
-    if (['Confirmed', 'Declined', 'RescheduleRequested', 'RescheduledSameDay', 'Expired'].includes(candidate.convocationStatus)) {
-      return res.status(400).json({ 
-        message: "Vous avez déjà répondu à cette convocation. Actualisez la page pour voir votre statut actuel.",
-        alreadyResponded: true
+    if (
+      [
+        "Confirmed",
+        "Declined",
+        "RescheduleRequested",
+        "RescheduledSameDay",
+        "Expired",
+      ].includes(candidate.convocationStatus)
+    ) {
+      return res.status(400).json({
+        message:
+          "Vous avez déjà répondu à cette convocation. Actualisez la page pour voir votre statut actuel.",
+        alreadyResponded: true,
       });
     }
 
     const responseDate = new Date();
 
     switch (action) {
-      case 'confirm':
+      case "confirm":
         // console.log(`✅ Candidate ${candidateId} confirming presence`);
-        
+
         await User.findByIdAndUpdate(candidateId, {
-          convocationStatus: 'Confirmed',
+          convocationStatus: "Confirmed",
           convocationResponseDate: responseDate,
-          memberstatus: 'TestScheduled',
-          requestedNewTime: null
+          memberstatus: "TestScheduled",
+          requestedNewTime: null,
         });
-        
+
         return res.status(200).json({
           message: "Votre présence a été confirmée avec succès!",
-          status: 'confirmed'
+          status: "confirmed",
         });
 
-      case 'decline':
+      case "decline":
         // console.log(`❌ Candidate ${candidateId} declining convocation - Starting deletion process`);
-        
+
         // Update status to declined first
         await User.findByIdAndUpdate(candidateId, {
-          convocationStatus: 'Declined',
+          convocationStatus: "Declined",
           convocationResponseDate: responseDate,
-          memberstatus: 'Rejected',
-          requestedNewTime: null
-        });
-        
-        // Remove audition slot
-        await AuditionSlot.deleteOne({ candidate: candidateId });
-        
-        // Complete deletion process
-        await handleConvocationDecline(candidateId);
-        
-        return res.status(200).json({
-          message: "Votre candidature a été déclinée et supprimée du système.",
-          status: 'declined'
+          memberstatus: "Rejected",
+          requestedNewTime: null,
         });
 
-      case 'reschedule':
+        // Remove audition slot
+        await AuditionSlot.deleteOne({ candidate: candidateId });
+
+        // Complete deletion process
+        await handleConvocationDecline(candidateId);
+
+        return res.status(200).json({
+          message: "Votre candidature a été déclinée et supprimée du système.",
+          status: "declined",
+        });
+
+      case "reschedule":
         if (!rescheduleType) {
-          return res.status(400).json({ message: "Type de reprogrammation requis." });
+          return res
+            .status(400)
+            .json({ message: "Type de reprogrammation requis." });
         }
-        
-        if (rescheduleType === 'different_day') {
+
+        if (rescheduleType === "different_day") {
           // Candidate wants another day -> Back to Pending
-          candidate.memberstatus = 'Pending';
-          candidate.convocationStatus = 'RescheduleRequested';
+          candidate.memberstatus = "Pending";
+          candidate.convocationStatus = "RescheduleRequested";
           candidate.testDate = null;
           candidate.rescheduleReason = reason || null;
           candidate.convocationResponseDate = responseDate;
           await candidate.save();
-          
+
           // IMPORTANT: Delete the old slot to free it up
           await AuditionSlot.deleteOne({ candidate: candidateId });
-          
-          return res.status(200).json({ 
-            message: "Votre demande de reprogrammation a été enregistrée. Vous retournez en liste d'attente pour une prochaine session.",
-            status: 'rescheduled_different_day' 
+
+          return res.status(200).json({
+            message:
+              "Votre demande de reprogrammation a été enregistrée. Vous retournez en liste d'attente pour une prochaine session.",
+            status: "rescheduled_different_day",
           });
-          
-        } else if (rescheduleType === 'same_day') {
+        } else if (rescheduleType === "same_day") {
           // Candidate wants another hour same day -> Pick new slot immediately
           if (!newStartTime) {
-            return res.status(400).json({ message: "Heure de début requise pour le même jour." });
+            return res
+              .status(400)
+              .json({ message: "Heure de début requise pour le même jour." });
           }
-          
+
           // Validate time format (HH:00 only)
           const timeRegex = /^([0-1]?[0-9]|2[0-3]):00$/;
           if (!timeRegex.test(newStartTime)) {
-            return res.status(400).json({ message: "Format d'heure invalide. Utilisez le format HH:00." });
-          }
-          
-          // Calculate and validate end time
-          const requestedNewEndTime = calculateEndTime(newStartTime);
-          
-          const startMinutes = parseInt(newStartTime.split(':')[0]) * 60 + parseInt(newStartTime.split(':')[1]);
-          const endMinutes = parseInt(requestedNewEndTime.split(':')[0]) * 60 + parseInt(requestedNewEndTime.split(':')[1]);
-          
-          if (endMinutes <= startMinutes) {
-            return res.status(400).json({ message: "L'heure de fin souhaitée doit être après l'heure de début de reprogrammation." });
+            return res.status(400).json({
+              message: "Format d'heure invalide. Utilisez le format HH:00.",
+            });
           }
 
-          candidate.memberstatus = 'Pending'; 
-          candidate.convocationStatus = 'RescheduledSameDay';
+          // Calculate and validate end time
+          const requestedNewEndTime = calculateEndTime(newStartTime);
+
+          const startMinutes =
+            parseInt(newStartTime.split(":")[0]) * 60 +
+            parseInt(newStartTime.split(":")[1]);
+          const endMinutes =
+            parseInt(requestedNewEndTime.split(":")[0]) * 60 +
+            parseInt(requestedNewEndTime.split(":")[1]);
+
+          if (endMinutes <= startMinutes) {
+            return res.status(400).json({
+              message:
+                "L'heure de fin souhaitée doit être après l'heure de début de reprogrammation.",
+            });
+          }
+
+          candidate.memberstatus = "Pending";
+          candidate.convocationStatus = "RescheduledSameDay";
           candidate.requestedNewTime = newStartTime;
           candidate.requestedNewEndTime = requestedNewEndTime;
           candidate.rescheduleReason = reason || null;
@@ -310,24 +350,25 @@ export const handleConvocationResponse = async (req, res) => {
 
           // Remove current audition slot so they can be re-programmed
           await AuditionSlot.deleteOne({ candidate: candidateId });
-          
+
           return res.status(200).json({
-            message: "Votre demande de nouveau créneau a été envoyée. Vous retournez en attente de programmation.",
-            status: 'rescheduled_same_day'
+            message:
+              "Votre demande de nouveau créneau a été envoyée. Vous retournez en attente de programmation.",
+            status: "rescheduled_same_day",
           });
-          
         } else {
-          return res.status(400).json({ message: "Type de reprogrammation invalide." });
+          return res
+            .status(400)
+            .json({ message: "Type de reprogrammation invalide." });
         }
 
       default:
         return res.status(400).json({ message: "Action invalide." });
     }
-
   } catch (error) {
-    console.error('Error handling convocation response:', error);
-    return res.status(500).json({ 
-      message: "Erreur serveur lors du traitement de votre réponse." 
+    console.error("Error handling convocation response:", error);
+    return res.status(500).json({
+      message: "Erreur serveur lors du traitement de votre réponse.",
     });
   }
 };
@@ -336,60 +377,75 @@ export const handleConvocationResponse = async (req, res) => {
 export const getAvailableTimes = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    
-    // console.log(`🕐 Fetching available times for candidate ${candidateId}`);
-    
-    // Get candidate's current audition slot
+
     const currentSlot = await AuditionSlot.findOne({ candidate: candidateId });
     if (!currentSlot) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         message: "Créneau d'audition introuvable.",
-        error: "SLOT_NOT_FOUND"
+        error: "SLOT_NOT_FOUND",
       });
     }
 
-    // Check closing date
     let auditionParamsForCheck = null;
     if (currentSlot.paramId) {
-      auditionParamsForCheck = await AuditionParams.findById(currentSlot.paramId);
+      auditionParamsForCheck = await AuditionParams.findById(
+        currentSlot.paramId,
+      );
     } else {
-      auditionParamsForCheck = await AuditionParams.findOne().sort({ createdAt: -1 });
+      auditionParamsForCheck = await AuditionParams.findOne().sort({
+        createdAt: -1,
+      });
     }
 
-    if (auditionParamsForCheck && auditionParamsForCheck.closingDate && new Date() > new Date(auditionParamsForCheck.closingDate)) {
-      return res.status(403).json({ 
+    if (
+      auditionParamsForCheck &&
+      auditionParamsForCheck.closingDate &&
+      new Date() > new Date(auditionParamsForCheck.closingDate)
+    ) {
+      return res.status(403).json({
         message: "La date de clôture des auditions est dépassée.",
-        status: 'expired'
+        status: "expired",
       });
     }
-    
+
     const auditionDate = currentSlot.date;
-    // console.log(`📅 Audition date: ${auditionDate.toISOString().split('T')[0]}`);
-    
-    // 🎯 GET THE AUDITION PARAMETERS FOR THIS DATE
+
     const auditionParams = await AuditionParams.findOne({
       startDate: { $lte: auditionDate },
-      endDate: { $gte: auditionDate }
+      endDate: { $gte: auditionDate },
     });
-    
+
     if (!auditionParams) {
-      // console.log(`❌ No audition parameters found for date ${auditionDate}`);
-      return res.status(404).json({ 
+      return res.status(404).json({
         message: "Paramètres d'audition introuvables pour cette date.",
-        error: "PARAMS_NOT_FOUND"
+        error: "PARAMS_NOT_FOUND",
       });
     }
-    
-    // 🎯 GENERATE ALL TIME SLOTS WITHIN SESSION RANGE (EXCLUDING PAUSE)
-    const availableSlots = generateTimeSlotsWithPause(
-      auditionParams.sessionStartTime,  // e.g., "09:00"
-      auditionParams.sessionEndTime,    // e.g., "17:30"
-      auditionParams.debutPause,        // e.g., "12:00" or null
-      auditionParams.finPause           // e.g., "13:00" or null
+
+    // Toutes les heures théoriques (inchangé)
+    const allSlots = generateTimeSlotsWithPause(
+      auditionParams.sessionStartTime,
+      auditionParams.sessionEndTime,
+      auditionParams.debutPause,
+      auditionParams.finPause,
     );
-    
-    // console.log(`✅ Generated ${availableSlots.length} available slots:`, availableSlots);
-    
+
+    // ✅ CORRECTIF : compter les candidats déjà présents sur chaque heure, ce jour-là
+    const slotsOnDate = await AuditionSlot.find({
+      date: auditionDate,
+      candidate: { $ne: candidateId },
+    }).select("startTime");
+
+    const countByTime = {};
+    slotsOnDate.forEach((slot) => {
+      countByTime[slot.startTime] = (countByTime[slot.startTime] || 0) + 1;
+    });
+
+    // ✅ Ne garder que les heures qui ont encore de la place
+    const availableSlots = allSlots.filter(
+      (time) => (countByTime[time] || 0) < auditionParams.candidateCount,
+    );
+
     return res.status(200).json({
       availableSlots: availableSlots,
       sessionInfo: {
@@ -397,66 +453,75 @@ export const getAvailableTimes = async (req, res) => {
         sessionEndTime: auditionParams.sessionEndTime,
         debutPause: auditionParams.debutPause,
         finPause: auditionParams.finPause,
-        date: auditionDate.toISOString().split('T')[0]
+        date: auditionDate.toISOString().split("T")[0],
       },
       statistics: {
         totalAvailableSlots: availableSlots.length,
-        currentSlot: currentSlot.startTime
-      }
+        currentSlot: currentSlot.startTime,
+      },
     });
-    
   } catch (error) {
-    console.error('❌ Error fetching available times:', error);
-    return res.status(500).json({ 
-      message: "Erreur serveur lors de la récupération des créneaux disponibles.",
-      error: error.message
+    console.error("❌ Error fetching available times:", error);
+    return res.status(500).json({
+      message:
+        "Erreur serveur lors de la récupération des créneaux disponibles.",
+      error: error.message,
     });
   }
 };
 
 // 🎯 HELPER FUNCTION: Generate time slots excluding pause
-const generateTimeSlotsWithPause = (sessionStart, sessionEnd, debutPause, finPause) => {
+const generateTimeSlotsWithPause = (
+  sessionStart,
+  sessionEnd,
+  debutPause,
+  finPause,
+) => {
   const slots = [];
-  
+
   try {
     // Parse session times
-    const [startHour, startMinute] = sessionStart.split(':').map(Number);
-    const [endHour, endMinute] = sessionEnd.split(':').map(Number);
-    
+    const [startHour, startMinute] = sessionStart.split(":").map(Number);
+    const [endHour, endMinute] = sessionEnd.split(":").map(Number);
+
     // Parse pause times (if they exist)
     let pauseStartMinutes = null;
     let pauseEndMinutes = null;
-    
+
     if (debutPause && finPause) {
-      const [pauseStartHour, pauseStartMin] = debutPause.split(':').map(Number);
-      const [pauseEndHour, pauseEndMin] = finPause.split(':').map(Number);
+      const [pauseStartHour, pauseStartMin] = debutPause.split(":").map(Number);
+      const [pauseEndHour, pauseEndMin] = finPause.split(":").map(Number);
       pauseStartMinutes = pauseStartHour * 60 + pauseStartMin;
       pauseEndMinutes = pauseEndHour * 60 + pauseEndMin;
     }
-    
+
     // Convert to minutes for easier comparison
     const sessionStartMinutes = startHour * 60 + startMinute;
     const sessionEndMinutes = endHour * 60 + endMinute;
-    
+
     // Generate hourly slots (60-minute intervals)
-    for (let minutes = sessionStartMinutes; minutes < sessionEndMinutes; minutes += 60) {
+    for (
+      let minutes = sessionStartMinutes;
+      minutes < sessionEndMinutes;
+      minutes += 60
+    ) {
       // 🎯 Skip if this time is during pause
       if (pauseStartMinutes !== null && pauseEndMinutes !== null) {
         if (minutes >= pauseStartMinutes && minutes < pauseEndMinutes) {
           continue; // Skip pause time
         }
       }
-      
+
       const hour = Math.floor(minutes / 60);
       const minute = minutes % 60;
-      const timeString = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
-      
+      const timeString = `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
+
       slots.push(timeString);
     }
-    
+
     return slots;
   } catch (error) {
-    console.error('❌ Error generating time slots:', error);
+    console.error("❌ Error generating time slots:", error);
     return [];
   }
 };
@@ -465,16 +530,16 @@ const generateTimeSlotsWithPause = (sessionStart, sessionEnd, debutPause, finPau
 export const processReminderSystem = async () => {
   try {
     // console.log('🔔 Processing 24h reminder system...');
-    
+
     const now = new Date();
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    
+
     // Find candidates who received convocation more than 24h ago and haven't responded
     const candidatesForReminder = await User.find({
-      convocationStatus: 'Sent',
-      role: 'candidate',
+      convocationStatus: "Sent",
+      role: "candidate",
       convocationResponseDate: { $exists: false },
-      updatedAt: { $lt: yesterday } // Last updated more than 24h ago
+      updatedAt: { $lt: yesterday }, // Last updated more than 24h ago
     });
 
     // console.log(`📧 Found ${candidatesForReminder.length} candidates for reminder`);
@@ -485,8 +550,10 @@ export const processReminderSystem = async () => {
     for (const candidate of candidatesForReminder) {
       try {
         // Get candidate's audition slot
-        const auditionSlot = await AuditionSlot.findOne({ candidate: candidate._id });
-        
+        const auditionSlot = await AuditionSlot.findOne({
+          candidate: candidate._id,
+        });
+
         if (!auditionSlot) {
           // console.log(`⚠️ No audition slot found for candidate ${candidate._id}`);
           continue;
@@ -500,17 +567,16 @@ export const processReminderSystem = async () => {
         // Check if audition is today
         if (auditionDate.getTime() === today.getTime()) {
           // console.log(`📅 Audition is TODAY for ${candidate.firstName} ${candidate.lastName} - Moving to Pending`);
-          
+
           // Move to Pending and remove audition slot
           await User.findByIdAndUpdate(candidate._id, {
-            memberstatus: 'Pending',
-            convocationStatus: 'Expired',
-            convocationResponseDate: new Date()
+            memberstatus: "Pending",
+            convocationStatus: "Expired",
+            convocationResponseDate: new Date(),
           });
 
           await AuditionSlot.deleteOne({ candidate: candidate._id });
           movedToPending++;
-          
         } else {
           // Check if reminder already sent
           if (candidate.reminderSent) {
@@ -519,7 +585,7 @@ export const processReminderSystem = async () => {
           }
 
           // console.log(`📧 Sending reminder to ${candidate.firstName} ${candidate.lastName}`);
-          
+
           // Send reminder email
           const emailData = createReminderEmailTemplate({
             firstName: candidate.firstName,
@@ -527,35 +593,36 @@ export const processReminderSystem = async () => {
             candidateId: candidate._id,
             assignedDate: auditionSlot.date,
             assignedTime: auditionSlot.startTime,
-            assignedEndTime: auditionSlot.endTime
+            assignedEndTime: auditionSlot.endTime,
           });
 
           await sendNotification({
             email: candidate.email,
             subject: emailData.subject,
             htmlContent: emailData.htmlContent,
-            attachments: emailData.attachments
+            attachments: emailData.attachments,
           });
 
           // Update reminder sent status
           await User.findByIdAndUpdate(candidate._id, {
             reminderSent: true,
-            reminderSentDate: new Date()
+            reminderSentDate: new Date(),
           });
 
           remindersSent++;
         }
-
       } catch (error) {
-        console.error(`❌ Error processing candidate ${candidate._id}:`, error.message);
+        console.error(
+          `❌ Error processing candidate ${candidate._id}:`,
+          error.message,
+        );
       }
     }
 
     // console.log(`✅ Reminder system completed: ${remindersSent} reminders sent, ${movedToPending} moved to Pending`);
     return { remindersSent, movedToPending };
-
   } catch (error) {
-    console.error('💥 Reminder system failed:', error);
+    console.error("💥 Reminder system failed:", error);
     throw error;
   }
 };
@@ -563,14 +630,14 @@ export const processReminderSystem = async () => {
 // 🎯 UTILITY: Calculate end time (helper for other functions)
 export const calculateEndTime = (startTime) => {
   try {
-    const [hour, minute] = startTime.split(':').map(Number);
+    const [hour, minute] = startTime.split(":").map(Number);
     let endHour = hour + 1; // 1-hour slots
     if (endHour >= 24) {
       endHour = endHour % 24;
     }
-    return `${endHour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+    return `${endHour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
   } catch (error) {
-    console.error('❌ Error calculating end time:', error);
+    console.error("❌ Error calculating end time:", error);
     return startTime;
   }
 };

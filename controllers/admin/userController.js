@@ -330,7 +330,10 @@ export const getLockedUsers = async (req, res) => {
 export const deleteUserPermanent = async (req, res) => {
   try {
     const { id } = req.params;
-    // remove from DB entirely
+
+    // ✅ CORRECTIF : nettoyer le créneau lié avant de supprimer l'utilisateur
+    await AuditionSlot.deleteMany({ candidate: id });
+
     await User.findByIdAndDelete(id);
     return res.status(200).json({ message: "User permanently deleted." });
   } catch (error) {
@@ -340,7 +343,6 @@ export const deleteUserPermanent = async (req, res) => {
       .json({ message: "Failed to permanently delete user." });
   }
 };
-
 export const lockUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -493,7 +495,6 @@ export const refuseMembership = async (req, res) => {
       return res.status(404).json({ message: "Candidate not found." });
     }
 
-    // Send rejection email first
     const emailData = createRejectionEmailTemplate({
       firstName: user.firstName,
       lastName: user.lastName,
@@ -507,7 +508,9 @@ export const refuseMembership = async (req, res) => {
       attachments: emailData.attachments,
     });
 
-    // Then delete the user
+    // ✅ CORRECTIF : nettoyer le créneau avant de supprimer le candidat
+    await AuditionSlot.deleteMany({ candidate: user._id });
+
     await user.deleteOne();
 
     res

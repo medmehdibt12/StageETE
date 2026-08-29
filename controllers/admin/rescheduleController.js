@@ -1,22 +1,23 @@
-// controllers/adminRescheduleController.js
-import User from '../../models/userModel.js';
-import AuditionSlot from '../../models/auditionSlotModel.js';
+import User from "../../models/userModel.js";
+import AuditionSlot from "../../models/auditionSlotModel.js";
+import AuditionParams from "../../models/auditionParamsModel.js"; // ← IMPORT OBLIGATOIRE À AJOUTER
 import { sendNotification } from "../../tools/mail/mailNotif.js";
-import { createTimeUpdateEmailTemplate, createRescheduleRejectionEmailTemplate } from '../../tools/mail/notifTemplate.js';
-
-
+import {
+  createTimeUpdateEmailTemplate,
+  createRescheduleRejectionEmailTemplate,
+} from "../../tools/mail/notifTemplate.js";
 
 // 🎯 UTILITY: Calculate end time (helper for admin functions)
 const calculateEndTime = (startTime) => {
   try {
-    const [hour, minute] = startTime.split(':').map(Number);
+    const [hour, minute] = startTime.split(":").map(Number);
     let endHour = hour + 1; // 1-hour slots
     if (endHour >= 24) {
       endHour = endHour % 24;
     }
-    return `${endHour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+    return `${endHour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
   } catch (error) {
-    console.error('❌ Error calculating end time:', error);
+    console.error("❌ Error calculating end time:", error);
     return startTime;
   }
 };
@@ -28,56 +29,63 @@ export const getAllRescheduleRequests = async (req, res) => {
 
     // Get different day reschedule requests
     const differentDayRequests = await User.find({
-      convocationStatus: 'RescheduleRequested'
-    }).select('firstName lastName email convocationResponseDate memberstatus');
+      convocationStatus: "RescheduleRequested",
+    }).select("firstName lastName email convocationResponseDate memberstatus");
 
     // Get same day reschedule requests with their slots
     const sameDayRequests = await User.find({
-      convocationStatus: 'RescheduledSameDay'
-    }).select('firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate');
+      convocationStatus: "RescheduledSameDay",
+    }).select(
+      "firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate",
+    );
 
     // Get current slots for same day requests
     const sameDayWithSlots = [];
     for (const candidate of sameDayRequests) {
-      const currentSlot = await AuditionSlot.findOne({ candidate: candidate._id });
+      const currentSlot = await AuditionSlot.findOne({
+        candidate: candidate._id,
+      });
       sameDayWithSlots.push({
         candidateId: candidate._id,
         candidate: {
           firstName: candidate.firstName,
           lastName: candidate.lastName,
-          email: candidate.email
+          email: candidate.email,
         },
-        currentSlot: currentSlot ? {
-          date: currentSlot.date,
-          startTime: currentSlot.startTime,
-          endTime: currentSlot.endTime
-        } : null,
+        currentSlot: currentSlot
+          ? {
+              date: currentSlot.date,
+              startTime: currentSlot.startTime,
+              endTime: currentSlot.endTime,
+            }
+          : null,
         requestedTime: candidate.requestedNewTime,
-        requestedEndTime: candidate.requestedNewEndTime || calculateEndTime(candidate.requestedNewTime),
-        requestDate: candidate.convocationResponseDate
+        requestedEndTime:
+          candidate.requestedNewEndTime ||
+          calculateEndTime(candidate.requestedNewTime),
+        requestDate: candidate.convocationResponseDate,
       });
     }
 
     // console.log(`✅ Found ${differentDayRequests.length} different-day + ${sameDayWithSlots.length} same-day requests`);
 
     return res.status(200).json({
-      differentDayRequests: differentDayRequests.map(req => ({
+      differentDayRequests: differentDayRequests.map((req) => ({
         candidateId: req._id,
         candidate: {
           firstName: req.firstName,
           lastName: req.lastName,
-          email: req.email
+          email: req.email,
         },
         requestDate: req.convocationResponseDate,
-        currentStatus: req.memberstatus
+        currentStatus: req.memberstatus,
       })),
       sameDayRequests: sameDayWithSlots,
       totalCount: differentDayRequests.length + sameDayWithSlots.length,
-      message: `${differentDayRequests.length + sameDayWithSlots.length} demandes de reprogrammation trouvées.`
+      message: `${differentDayRequests.length + sameDayWithSlots.length} demandes de reprogrammation trouvées.`,
     });
-
   } catch (error) {
-    console.error('❌ Error fetching all reschedule requests:', error);
+    console.error("❌ Error fetching all reschedule requests:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };
@@ -86,11 +94,11 @@ export const getAllRescheduleRequests = async (req, res) => {
 export const getRescheduleStatistics = async (req, res) => {
   try {
     const stats = await Promise.all([
-      User.countDocuments({ convocationStatus: 'Sent' }),
-      User.countDocuments({ convocationStatus: 'Confirmed' }),
-      User.countDocuments({ convocationStatus: 'RescheduleRequested' }),
-      User.countDocuments({ convocationStatus: 'RescheduledSameDay' }),
-      User.countDocuments({ convocationStatus: 'Declined' })
+      User.countDocuments({ convocationStatus: "Sent" }),
+      User.countDocuments({ convocationStatus: "Confirmed" }),
+      User.countDocuments({ convocationStatus: "RescheduleRequested" }),
+      User.countDocuments({ convocationStatus: "RescheduledSameDay" }),
+      User.countDocuments({ convocationStatus: "Declined" }),
     ]);
 
     return res.status(200).json({
@@ -99,11 +107,10 @@ export const getRescheduleStatistics = async (req, res) => {
       differentDayReschedule: stats[2],
       sameDayReschedule: stats[3],
       declined: stats[4],
-      total: stats.reduce((a, b) => a + b, 0)
+      total: stats.reduce((a, b) => a + b, 0),
     });
-
   } catch (error) {
-    console.error('❌ Error fetching reschedule statistics:', error);
+    console.error("❌ Error fetching reschedule statistics:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };
@@ -114,28 +121,36 @@ export const getSameDayRescheduleRequests = async (req, res) => {
     // console.log('📋 Admin fetching same-day reschedule requests...');
 
     const candidates = await User.find({
-      convocationStatus: 'RescheduledSameDay'
-    }).select('firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate');
+      convocationStatus: "RescheduledSameDay",
+    }).select(
+      "firstName lastName email requestedNewTime requestedNewEndTime convocationResponseDate",
+    );
 
     // Get their current audition slots
     const requestsWithSlots = [];
     for (const candidate of candidates) {
-      const currentSlot = await AuditionSlot.findOne({ candidate: candidate._id });
+      const currentSlot = await AuditionSlot.findOne({
+        candidate: candidate._id,
+      });
       requestsWithSlots.push({
         candidateId: candidate._id,
         candidate: {
           firstName: candidate.firstName,
           lastName: candidate.lastName,
-          email: candidate.email
+          email: candidate.email,
         },
-        currentSlot: currentSlot ? {
-          date: currentSlot.date,
-          startTime: currentSlot.startTime,
-          endTime: currentSlot.endTime
-        } : null,
+        currentSlot: currentSlot
+          ? {
+              date: currentSlot.date,
+              startTime: currentSlot.startTime,
+              endTime: currentSlot.endTime,
+            }
+          : null,
         requestedTime: candidate.requestedNewTime,
-        requestedEndTime: candidate.requestedNewEndTime || calculateEndTime(candidate.requestedNewTime),
-        requestDate: candidate.convocationResponseDate
+        requestedEndTime:
+          candidate.requestedNewEndTime ||
+          calculateEndTime(candidate.requestedNewTime),
+        requestDate: candidate.convocationResponseDate,
       });
     }
 
@@ -144,11 +159,10 @@ export const getSameDayRescheduleRequests = async (req, res) => {
     return res.status(200).json({
       requests: requestsWithSlots,
       count: requestsWithSlots.length,
-      message: `${requestsWithSlots.length} demandes de reprogrammation trouvées.`
+      message: `${requestsWithSlots.length} demandes de reprogrammation trouvées.`,
     });
-
   } catch (error) {
-    console.error('❌ Error fetching same-day reschedule requests:', error);
+    console.error("❌ Error fetching same-day reschedule requests:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };
@@ -157,67 +171,75 @@ export const getSameDayRescheduleRequests = async (req, res) => {
 export const approveSameDayReschedule = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    
-    // console.log(`✅ Admin approving same-day reschedule for candidate ${candidateId}`);
-    
+
     const candidate = await User.findById(candidateId);
-    if (!candidate || candidate.convocationStatus !== 'RescheduledSameDay') {
-      return res.status(404).json({ message: "Demande introuvable ou déjà traitée." });
+    if (!candidate || candidate.convocationStatus !== "RescheduledSameDay") {
+      return res
+        .status(404)
+        .json({ message: "Demande introuvable ou déjà traitée." });
     }
 
     const currentSlot = await AuditionSlot.findOne({ candidate: candidateId });
     if (!currentSlot) {
-      return res.status(404).json({ message: "Créneau d'audition introuvable." });
+      return res
+        .status(404)
+        .json({ message: "Créneau d'audition introuvable." });
     }
 
     const newStartTime = candidate.requestedNewTime;
-    
-    // Check if requested time is still available
-    const conflictingSlot = await AuditionSlot.findOne({
+
+    // ✅ CORRECTIF : vérifier la capacité réelle (candidateCount), pas juste "y a-t-il quelqu'un"
+    const auditionParams = currentSlot.paramId
+      ? await AuditionParams.findById(currentSlot.paramId)
+      : null;
+    const capacity = auditionParams?.candidateCount || 1;
+
+    const occupiedCount = await AuditionSlot.countDocuments({
       date: currentSlot.date,
       startTime: newStartTime,
-      candidate: { $ne: candidateId }
+      candidate: { $ne: candidateId },
     });
-    
-    if (conflictingSlot) {
-      // console.log(`❌ Conflict detected for time ${newStartTime}`);
-      return res.status(409).json({ 
-        message: `Le créneau ${newStartTime} n'est plus disponible.`,
-        conflict: true
+
+    if (occupiedCount >= capacity) {
+      return res.status(409).json({
+        message: `Le créneau ${newStartTime} est complet (${occupiedCount}/${capacity}).`,
+        conflict: true,
       });
     }
 
-    // Calculate new end time
-    const newEndTime = candidate.requestedNewEndTime || calculateEndTime(newStartTime);
-    
-    // 🎯 Added Control: end time must be after start time
-    const startMinutes = parseInt(newStartTime.split(':')[0]) * 60 + parseInt(newStartTime.split(':')[1]);
-    const endMinutes = parseInt(newEndTime.split(':')[0]) * 60 + parseInt(newEndTime.split(':')[1]);
-    
+    const newEndTime =
+      candidate.requestedNewEndTime || calculateEndTime(newStartTime);
+
+    const startMinutes =
+      parseInt(newStartTime.split(":")[0]) * 60 +
+      parseInt(newStartTime.split(":")[1]);
+    const endMinutes =
+      parseInt(newEndTime.split(":")[0]) * 60 +
+      parseInt(newEndTime.split(":")[1]);
+
     if (endMinutes <= startMinutes) {
-      return res.status(400).json({ message: "L'heure de fin doit être après l'heure de début de reprogrammation." });
+      return res
+        .status(400)
+        .json({
+          message:
+            "L'heure de fin doit être après l'heure de début de reprogrammation.",
+        });
     }
-    
-    // Update the slot
+
     await AuditionSlot.findByIdAndUpdate(currentSlot._id, {
       startTime: newStartTime,
       endTime: newEndTime,
-      updatedAt: new Date()
-    });
-    
-    // Update candidate status to confirmed
-    await User.findByIdAndUpdate(candidateId, {
-      convocationStatus: 'Confirmed',
-      requestedNewTime: null,
-      memberstatus: 'TestScheduled'
+      updatedAt: new Date(),
     });
 
-    // Get updated slot for response
+    await User.findByIdAndUpdate(candidateId, {
+      convocationStatus: "Confirmed",
+      requestedNewTime: null,
+      memberstatus: "TestScheduled",
+    });
+
     const updatedSlot = await AuditionSlot.findById(currentSlot._id);
 
-    // console.log(`✅ Approved reschedule: ${candidate.firstName} ${candidate.lastName} -> ${newStartTime}-${newEndTime}`);
-    
-    // 🎯 SEND TIME UPDATE EMAIL - FIXED PARAMETERS
     try {
       const emailTemplate = createTimeUpdateEmailTemplate({
         firstName: candidate.firstName,
@@ -227,63 +249,47 @@ export const approveSameDayReschedule = async (req, res) => {
         newStartTime: updatedSlot.startTime,
         newEndTime: updatedSlot.endTime,
         debutPause: null,
-        finPause: null
+        finPause: null,
       });
-
-      // 🎯 FIXED: Match your sendNotification parameters exactly
       await sendNotification({
-        email: candidate.email,        // 🎯 Use 'email' not 'to'
+        email: candidate.email,
         subject: emailTemplate.subject,
-        htmlContent: emailTemplate.htmlContent,  // 🎯 Use 'htmlContent' not 'html'
-        attachments: emailTemplate.attachments
+        htmlContent: emailTemplate.htmlContent,
       });
-
-      // console.log(`📧 Time update email sent to ${candidate.email}`);
     } catch (emailError) {
-      console.error('❌ Error sending time update email:', emailError);
-      // Don't fail the whole operation if email fails
+      console.error("❌ Error sending time update email:", emailError);
     }
 
     return res.status(200).json({
-      message: `Demande approuvée pour ${candidate.firstName} ${candidate.lastName}. Nouveau créneau: ${newStartTime} - ${newEndTime}`,
-      approved: true,
-      candidate: {
-        firstName: candidate.firstName,
-        lastName: candidate.lastName,
-        email: candidate.email
-      },
-      updatedSlot: {
-        date: updatedSlot.date,
-        startTime: updatedSlot.startTime,
-        endTime: updatedSlot.endTime
-      }
+      message: "Reprogrammation approuvée.",
+      slot: updatedSlot,
     });
-
   } catch (error) {
-    console.error('❌ Error approving same-day reschedule:', error);
+    console.error("❌ Error approving same-day reschedule:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };
-
 // Updated rejectSameDayReschedule function
 export const rejectSameDayReschedule = async (req, res) => {
   try {
     const { candidateId } = req.params;
     const { reason } = req.body;
-    
+
     // console.log(`❌ Admin rejecting same-day reschedule for candidate ${candidateId}`);
-    
+
     const candidate = await User.findById(candidateId);
-    if (!candidate || candidate.convocationStatus !== 'RescheduledSameDay') {
-      return res.status(404).json({ message: "Demande introuvable ou déjà traitée." });
+    if (!candidate || candidate.convocationStatus !== "RescheduledSameDay") {
+      return res
+        .status(404)
+        .json({ message: "Demande introuvable ou déjà traitée." });
     }
 
     // 🎯 RESET TO PENDING STATUS (back to waiting list)
     await User.findByIdAndUpdate(candidateId, {
-      convocationStatus: 'RescheduleRequested',
+      convocationStatus: "RescheduleRequested",
       requestedNewTime: null,
-      memberstatus: 'Pending',
-      convocationDeadline: null
+      memberstatus: "Pending",
+      convocationDeadline: null,
     });
 
     // 🎯 REMOVE CURRENT AUDITION SLOT (back to waiting list)
@@ -296,20 +302,20 @@ export const rejectSameDayReschedule = async (req, res) => {
       const emailTemplate = createRescheduleRejectionEmailTemplate({
         firstName: candidate.firstName,
         lastName: candidate.lastName,
-        reason: reason || 'Créneau non disponible'
+        reason: reason || "Créneau non disponible",
       });
 
       // 🎯 FIXED: Match your sendNotification parameters exactly
       await sendNotification({
-        email: candidate.email,        // 🎯 Use 'email' not 'to'
+        email: candidate.email, // 🎯 Use 'email' not 'to'
         subject: emailTemplate.subject,
-        htmlContent: emailTemplate.htmlContent,  // 🎯 Use 'htmlContent' not 'html'
-        attachments: emailTemplate.attachments
+        htmlContent: emailTemplate.htmlContent, // 🎯 Use 'htmlContent' not 'html'
+        attachments: emailTemplate.attachments,
       });
 
       // console.log(`📧 Rejection email sent to ${candidate.email}`);
     } catch (emailError) {
-      console.error('❌ Error sending rejection email:', emailError);
+      console.error("❌ Error sending rejection email:", emailError);
       // Don't fail the whole operation if email fails
     }
 
@@ -319,13 +325,12 @@ export const rejectSameDayReschedule = async (req, res) => {
       candidate: {
         firstName: candidate.firstName,
         lastName: candidate.lastName,
-        email: candidate.email
+        email: candidate.email,
       },
-      reason: reason || 'Créneau non disponible'
+      reason: reason || "Créneau non disponible",
     });
-
   } catch (error) {
-    console.error('❌ Error rejecting same-day reschedule:', error);
+    console.error("❌ Error rejecting same-day reschedule:", error);
     return res.status(500).json({ message: "Erreur serveur." });
   }
 };

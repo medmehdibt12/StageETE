@@ -1,5 +1,6 @@
 import AuditionParams from '../../models/auditionParamsModel.js';
 import AuditionSlot from '../../models/auditionSlotModel.js';
+import User from "../../models/userModel.js";  
 
 import Audition from '../../models/auditionModel.js';
 
@@ -81,16 +82,49 @@ export const updateAuditionParams = async (req, res) => {
 };
 
 // Delete
+// Delete
 export const deleteAuditionParams = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Also delete associated slots
+    // ✅ ÉTAPE 1 : récupérer les candidats concernés AVANT de supprimer les créneaux
+    const affectedSlots = await AuditionSlot.find({ paramId: id }).select('candidate');
+    const affectedCandidateIds = affectedSlots.map((slot) => slot.candidate);
+
+    // Also delete associated slots (comportement inchangé)
     await AuditionSlot.deleteMany({ paramId: id });
+
+    // ✅ ÉTAPE 2 : remettre ces candidats en attente, uniquement s'ils étaient encore
+    // dans le circuit d'audition (on ne touche pas à ceux déjà Accepted/Refused)
+    if (affectedCandidateIds.length > 0) {
+      await User.updateMany(
+        {
+          _id: { $in: affectedCandidateIds },
+          memberstatus: "TestScheduled",
+        },
+        {
+          $set: { memberstatus: "Pending" },
+          $unset: {
+            convocationStatus: "",
+            convocationDeadline: "",
+            convocationResponseDate: "",
+            requestedNewTime: "",
+            requestedNewEndTime: "",
+            rescheduleReason: "",
+            reminderSent: "",
+            reminderSentDate: "",
+          },
+        }
+      );
+    }
 
     const deleted = await AuditionParams.findByIdAndDelete(id);
     if (!deleted) return res.status(404).json({ message: "Paramètres introuvables." });
-    return res.status(200).json({ message: "Paramètres supprimés." });
+
+    return res.status(200).json({
+      message: "Paramètres supprimés.",
+      candidatesResetToPending: affectedCandidateIds.length, // utile pour informer l'admin
+    });
   } catch (err) {
     console.error("Error deleting audition params:", err);
     return res.status(500).json({ message: "Erreur serveur." });
