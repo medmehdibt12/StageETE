@@ -209,6 +209,8 @@ const userSchema = new mongoose.Schema({
       "Declined",
       "RescheduleRequested",
       "RescheduledSameDay",
+      "RescheduledSameDayRejected",
+      "DifferentDayDeniedAwaitingConfirm",
     ],
     required: false,
   },

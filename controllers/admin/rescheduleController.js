@@ -276,9 +276,18 @@ export const rejectSameDayReschedule = async (req, res) => {
     }
 
     // 🎯 RESET TO PENDING STATUS (back to waiting list)
+    // ⚠️ On NE remet PAS convocationStatus: "RescheduleRequested" — ce statut est
+    // réservé aux demandes de "changement de jour" et faisait réapparaître ce
+    // candidat dans "Demandes de reprogrammation" étiqueté à tort "Changement de
+    // jour", alors qu'il avait demandé un changement de créneau (même jour).
+    // On utilise un statut dédié "RescheduledSameDayRejected" pour qu'il reste
+    // visible/assignable par le manager (bouton "Programmer manuellement") sans
+    // être confondu avec une demande de jour différent — dès qu'un créneau se
+    // libère ce jour-là (ou un autre), le manager peut l'y replacer directement.
     await User.findByIdAndUpdate(candidateId, {
-      convocationStatus: "RescheduleRequested",
+      convocationStatus: "RescheduledSameDayRejected",
       requestedNewTime: null,
+      requestedNewEndTime: null,
       memberstatus: "Pending",
       convocationDeadline: null,
     });
@@ -379,30 +388,24 @@ export const rejectDifferentDayReschedule = async (req, res) => {
         .json({ message: "Demande introuvable ou déjà traitée." });
     }
 
-    // 🎯 Retour en liste d'attente normale (pas de suppression).
-    // ⚠️ On garde convocationStatus: null volontairement (pas "RescheduleRequested") :
-    // sinon ce candidat réapparaîtrait dans la liste des demandes du manager
-    // (getAllRescheduleRequests filtre exactement sur ce statut).
-    // Le lien "Gérer ma convocation" du mail fonctionne quand même : c'est
-    // getConvocationResponse (convocationController.js) qui a été corrigé pour
-    // afficher une page "en liste d'attente" au lieu d'une erreur quand le statut est vide.
+    // 🎯 On ne renvoie PAS directement le candidat en liste d'attente : on lui demande
+    // d'abord, par mail, s'il préfère rester sur son jour/créneau d'origine plutôt que
+    // d'attendre un nouveau jour. On garde previousSlotDate/StartTime/EndTime (déjà
+    // archivés à la demande) pour pouvoir le réinscrire sur ce créneau s'il répond "oui".
     await User.findByIdAndUpdate(candidateId, {
-      convocationStatus: null,
+      convocationStatus: "DifferentDayDeniedAwaitingConfirm",
       memberstatus: "Pending",
       convocationDeadline: null,
-      rescheduleReason: null,
-      previousSlotDate: null,
-      previousSlotStartTime: null,
-      previousSlotEndTime: null,
     });
 
     try {
-      // ✅ On réutilise le template existant (déjà pensé pour "vous restez en liste d'attente")
-      const emailTemplate = createRescheduleRejectionEmailTemplate({
+      const emailTemplate = createRescheduleRequestDeniedEmailTemplate({
         firstName: candidate.firstName,
         lastName: candidate.lastName,
         reason: reason || "Aucune date compatible pour le moment",
-        // ✅ NEW: même mécanisme que pour rejectSameDayReschedule
+        previousSlotDate: candidate.previousSlotDate,
+        previousSlotStartTime: candidate.previousSlotStartTime,
+        previousSlotEndTime: candidate.previousSlotEndTime,
         candidateId: candidate._id,
       });
       await sendNotification({
@@ -416,7 +419,7 @@ export const rejectDifferentDayReschedule = async (req, res) => {
     }
 
     return res.status(200).json({
-      message: `Demande refusée pour ${candidate.firstName} ${candidate.lastName}. Le candidat reste en liste d'attente.`,
+      message: `Demande refusée pour ${candidate.firstName} ${candidate.lastName}. Un mail lui a été envoyé pour savoir s'il souhaite rester sur son jour d'origine.`,
     });
   } catch (error) {
     console.error("Error rejecting different-day reschedule:", error);

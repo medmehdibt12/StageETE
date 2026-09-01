@@ -2437,12 +2437,27 @@ export const createRescheduleAcceptedWaitlistEmailTemplate = ({
 };
 
 // Refus d'une demande "jour différent" : aucune date compatible ne peut être proposée
+// pour l'instant — on demande au candidat s'il préfère finalement rester sur son
+// jour/créneau d'origine plutôt que d'attendre un jour différent.
 export const createRescheduleRequestDeniedEmailTemplate = ({
   firstName,
   lastName,
   reason,
+  previousSlotDate,
+  previousSlotStartTime,
+  previousSlotEndTime,
+  candidateId,
 }) => {
-  const subject = "Audition CSO : Suite à votre demande de reprogrammation";
+  const subject = "Audition CSO : Suite à votre demande de changement de jour";
+
+  const responseUrl = `${FRONTEND_URL}/convocation/response/${candidateId}`;
+  const formattedDate = previousSlotDate
+    ? new Date(previousSlotDate).toLocaleDateString("fr-FR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })
+    : null;
 
   const headerContent = `
     <h2 style="font-size:22px;color:#4b2e2e;margin-bottom:10px;">
@@ -2455,12 +2470,36 @@ export const createRescheduleRequestDeniedEmailTemplate = ({
 
   const bodyContent = `
     <p style="font-size:16px;color:#6d5b4c;">
-      Malheureusement, nous ne sommes pas en mesure de vous proposer de nouvelle date compatible pour cette session.
+      Malheureusement, nous ne sommes pas en mesure de vous proposer de nouvelle date compatible pour le moment.
       ${reason ? `<br/><strong>Motif :</strong> ${reason}` : ""}
     </p>
+    ${
+      formattedDate && previousSlotStartTime
+        ? `
+    <div style="background:#e7f3ff;padding:20px;border-radius:6px;margin:20px 0;">
+      <h4 style="color:#0c5460;margin-top:0;">Souhaitez-vous rester sur votre créneau d'origine ?</h4>
+      <p style="margin:8px 0;color:#333;">
+        <strong>${formattedDate}</strong>, ${previousSlotStartTime} - ${previousSlotEndTime}
+      </p>
+      <p style="color:#333;line-height:1.6;">
+        Répondez-nous via le lien ci-dessous : soit vous confirmez ce créneau tel quel,
+        soit vous préférez rester en liste d'attente pour un autre jour.
+      </p>
+    </div>
+    <div style="text-align:center;margin:25px 0;">
+      <a href="${responseUrl}" target="_blank" style="
+        background:#0d6efd;color:#fff;padding:12px 28px;border-radius:6px;
+        text-decoration:none;font-weight:600;display:inline-block;">
+        Gérer ma convocation
+      </a>
+    </div>
+    `
+        : `
     <p style="font-size:16px;color:#6d5b4c;">
-      Nous vous remercions sincèrement pour votre intérêt et espérons vous revoir lors de nos prochaines auditions.
+      Vous restez en liste d'attente et nous vous recontacterons dès qu'un créneau se libère.
     </p>
+    `
+    }
   `;
 
   return {

@@ -159,6 +159,27 @@ export const getConvocationResponse = async (req, res) => {
         };
         break;
 
+      case "DifferentDayDeniedAwaitingConfirm":
+        responseData = {
+          ...responseData,
+          status: "day_change_denied_awaiting_confirm",
+          candidate: {
+            firstName: candidate.firstName,
+            lastName: candidate.lastName,
+            email: candidate.email,
+          },
+          previousSlot: candidate.previousSlotDate
+            ? {
+                date: candidate.previousSlotDate,
+                startTime: candidate.previousSlotStartTime,
+                endTime: candidate.previousSlotEndTime,
+              }
+            : null,
+          message:
+            "Votre demande de changement de jour n'a pas pu être satisfaite. Souhaitez-vous rester sur votre créneau d'origine ?",
+        };
+        break;
+
       case "Expired":
         responseData = {
           ...responseData,
@@ -181,6 +202,10 @@ export const getConvocationResponse = async (req, res) => {
       // Sans ce cas, le lien "Gérer ma convocation" du mail de refus tombait sur
       // l'erreur "Statut de convocation invalide" ci-dessous : le candidat se
       // retrouvait bloqué sans aucune page à consulter.
+      // ✅ NEW: demande "même jour, autre heure" refusée par le manager — le
+      // candidat repasse en liste d'attente mais garde un statut dédié (voir
+      // rejectSameDayReschedule) pour rester visible/assignable côté manager.
+      case "RescheduledSameDayRejected":
       case null:
       case undefined:
         if (candidate.memberstatus === "Pending") {
@@ -258,6 +283,7 @@ export const handleConvocationResponse = async (req, res) => {
         "Declined",
         "RescheduleRequested",
         "RescheduledSameDay",
+        "RescheduledSameDayRejected",
         "Expired",
       ].includes(candidate.convocationStatus)
     ) {
@@ -272,7 +298,11 @@ export const handleConvocationResponse = async (req, res) => {
     // de reprogrammation par ex.) n'a plus de créneau sur lequel agir. On bloque
     // toute action ici plutôt que de laisser un des cas ci-dessous planter
     // (ex: reschedule "same_day" sur un candidat qui n'a pas de convocation en cours).
-    if (!candidate.convocationStatus && candidate.memberstatus === "Pending") {
+    if (
+      (!candidate.convocationStatus ||
+        candidate.convocationStatus === "RescheduledSameDayRejected") &&
+      candidate.memberstatus === "Pending"
+    ) {
       return res.status(400).json({
         message:
           "Vous êtes actuellement en liste d'attente, aucune action n'est possible pour le moment. Nous vous recontacterons dès qu'un nouveau créneau sera proposé.",
@@ -281,6 +311,101 @@ export const handleConvocationResponse = async (req, res) => {
     }
 
     const responseDate = new Date();
+
+    // ✅ NEW: candidat dont la demande "jour différent" a été refusée et à qui on a
+    // demandé, par mail, s'il préfère finalement rester sur son créneau d'origine.
+    if (candidate.convocationStatus === "DifferentDayDeniedAwaitingConfirm") {
+      if (action === "confirm_stay_original_day") {
+        if (!candidate.previousSlotDate || !candidate.previousSlotStartTime) {
+          return res.status(400).json({
+            message:
+              "Impossible de retrouver votre créneau d'origine. Vous restez en liste d'attente.",
+          });
+        }
+
+        const slotDate = candidate.previousSlotDate;
+        const slotStartTime = candidate.previousSlotStartTime;
+        const slotEndTime =
+          candidate.previousSlotEndTime || calculateEndTime(slotStartTime);
+
+        const auditionParams = await AuditionParams.findOne({
+          startDate: { $lte: slotDate },
+          endDate: { $gte: slotDate },
+        });
+
+        const occupiedCount = await AuditionSlot.countDocuments({
+          date: slotDate,
+          startTime: slotStartTime,
+        });
+
+        if (
+          !auditionParams ||
+          occupiedCount >= (auditionParams.candidateCount || 1)
+        ) {
+          // Le créneau d'origine a été repris entre-temps : retour liste d'attente normale.
+          await User.findByIdAndUpdate(candidateId, {
+            convocationStatus: null,
+            memberstatus: "Pending",
+            rescheduleReason: null,
+            previousSlotDate: null,
+            previousSlotStartTime: null,
+            previousSlotEndTime: null,
+          });
+          return res.status(409).json({
+            message:
+              "Ce créneau n'est malheureusement plus disponible. Vous restez en liste d'attente pour un nouveau créneau.",
+            status: "waitlisted",
+          });
+        }
+
+        await AuditionSlot.create({
+          candidate: candidateId,
+          paramId: auditionParams._id,
+          date: slotDate,
+          startTime: slotStartTime,
+          endTime: slotEndTime,
+          status: "Scheduled",
+        });
+
+        await User.findByIdAndUpdate(candidateId, {
+          convocationStatus: "Confirmed",
+          convocationResponseDate: responseDate,
+          memberstatus: "TestScheduled",
+          rescheduleReason: null,
+          previousSlotDate: null,
+          previousSlotStartTime: null,
+          previousSlotEndTime: null,
+        });
+
+        return res.status(200).json({
+          message: "Votre présence a été confirmée sur votre créneau d'origine !",
+          status: "confirmed",
+        });
+      }
+
+      if (action === "decline_stay_original_day") {
+        await User.findByIdAndUpdate(candidateId, {
+          convocationStatus: null,
+          convocationResponseDate: responseDate,
+          memberstatus: "Pending",
+          rescheduleReason: null,
+          previousSlotDate: null,
+          previousSlotStartTime: null,
+          previousSlotEndTime: null,
+        });
+
+        return res.status(200).json({
+          message:
+            "Votre candidature reste active. Vous êtes en liste d'attente pour un nouveau jour.",
+          status: "waitlisted",
+        });
+      }
+
+      return res.status(400).json({
+        message:
+          "Merci de préciser si vous souhaitez rester sur votre créneau d'origine ou non.",
+      });
+    }
 
     switch (action) {
       case "confirm":
