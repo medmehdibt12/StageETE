@@ -14,8 +14,6 @@ const handleConvocationDecline = async (candidateId) => {
       User.findByIdAndDelete(candidateId),
       // Add other collections if needed (applications, documents, etc.)
     ]);
-
-    // console.log(`✅ Candidate ${candidateId} completely removed from system`);
   } catch (error) {
     console.error("❌ Error deleting candidate:", error);
     throw error;
@@ -59,7 +57,6 @@ export const getConvocationResponse = async (req, res) => {
       }
 
       // If they ALREADY responded, let them see their status but mark as closed
-      // This will fall through to the switch below, but we'll add isClosed: true to each response
       res.locals.isClosed = true;
       res.locals.closingDate = auditionParams.closingDate;
     }
@@ -177,6 +174,35 @@ export const getConvocationResponse = async (req, res) => {
         };
         break;
 
+      // ✅ NEW: candidat dont la demande de reprogrammation a été traitée
+      // (accept ou reject "jour différent" mettent volontairement convocationStatus
+      // à null — sinon il réapparaîtrait dans la liste des demandes du manager,
+      // qui filtre exactement sur convocationStatus: "RescheduleRequested").
+      // Sans ce cas, le lien "Gérer ma convocation" du mail de refus tombait sur
+      // l'erreur "Statut de convocation invalide" ci-dessous : le candidat se
+      // retrouvait bloqué sans aucune page à consulter.
+      case null:
+      case undefined:
+        if (candidate.memberstatus === "Pending") {
+          responseData = {
+            ...responseData,
+            status: "waitlisted",
+            candidate: {
+              firstName: candidate.firstName,
+              lastName: candidate.lastName,
+              email: candidate.email,
+            },
+            auditionSlot: null,
+            message:
+              "Votre candidature reste active et vous êtes en liste d'attente. Nous vous contacterons dès qu'un nouveau créneau sera disponible.",
+          };
+          break;
+        }
+        return res.status(400).json({
+          status: "error",
+          message: "Statut de candidature invalide pour cette action.",
+        });
+
       default:
         return res.status(400).json({
           status: "error",
@@ -242,12 +268,22 @@ export const handleConvocationResponse = async (req, res) => {
       });
     }
 
+    // ✅ NEW: un candidat en liste d'attente (convocationStatus vide, après un refus
+    // de reprogrammation par ex.) n'a plus de créneau sur lequel agir. On bloque
+    // toute action ici plutôt que de laisser un des cas ci-dessous planter
+    // (ex: reschedule "same_day" sur un candidat qui n'a pas de convocation en cours).
+    if (!candidate.convocationStatus && candidate.memberstatus === "Pending") {
+      return res.status(400).json({
+        message:
+          "Vous êtes actuellement en liste d'attente, aucune action n'est possible pour le moment. Nous vous recontacterons dès qu'un nouveau créneau sera proposé.",
+        alreadyResponded: true,
+      });
+    }
+
     const responseDate = new Date();
 
     switch (action) {
       case "confirm":
-        // console.log(`✅ Candidate ${candidateId} confirming presence`);
-
         await User.findByIdAndUpdate(candidateId, {
           convocationStatus: "Confirmed",
           convocationResponseDate: responseDate,
@@ -261,8 +297,6 @@ export const handleConvocationResponse = async (req, res) => {
         });
 
       case "decline":
-        // console.log(`❌ Candidate ${candidateId} declining convocation - Starting deletion process`);
-
         // Update status to declined first
         await User.findByIdAndUpdate(candidateId, {
           convocationStatus: "Declined",
@@ -290,15 +324,24 @@ export const handleConvocationResponse = async (req, res) => {
         }
 
         if (rescheduleType === "different_day") {
-          // Candidate wants another day -> Back to Pending
+          // ✅ On récupère le créneau AVANT de le supprimer, pour garder une trace
+          const previousSlot = await AuditionSlot.findOne({
+            candidate: candidateId,
+          });
+
           candidate.memberstatus = "Pending";
           candidate.convocationStatus = "RescheduleRequested";
           candidate.testDate = null;
           candidate.rescheduleReason = reason || null;
           candidate.convocationResponseDate = responseDate;
+
+          // ✅ On archive l'ancien créneau sur le candidat lui-même
+          candidate.previousSlotDate = previousSlot?.date || null;
+          candidate.previousSlotStartTime = previousSlot?.startTime || null;
+          candidate.previousSlotEndTime = previousSlot?.endTime || null;
+
           await candidate.save();
 
-          // IMPORTANT: Delete the old slot to free it up
           await AuditionSlot.deleteOne({ candidate: candidateId });
 
           return res.status(200).json({
@@ -307,14 +350,12 @@ export const handleConvocationResponse = async (req, res) => {
             status: "rescheduled_different_day",
           });
         } else if (rescheduleType === "same_day") {
-          // Candidate wants another hour same day -> Pick new slot immediately
           if (!newStartTime) {
             return res
               .status(400)
               .json({ message: "Heure de début requise pour le même jour." });
           }
 
-          // Validate time format (HH:00 only)
           const timeRegex = /^([0-1]?[0-9]|2[0-3]):00$/;
           if (!timeRegex.test(newStartTime)) {
             return res.status(400).json({
@@ -322,9 +363,7 @@ export const handleConvocationResponse = async (req, res) => {
             });
           }
 
-          // Calculate and validate end time
           const requestedNewEndTime = calculateEndTime(newStartTime);
-
           const startMinutes =
             parseInt(newStartTime.split(":")[0]) * 60 +
             parseInt(newStartTime.split(":")[1]);
@@ -339,6 +378,11 @@ export const handleConvocationResponse = async (req, res) => {
             });
           }
 
+          // ✅ On récupère le créneau AVANT de le supprimer
+          const previousSlot = await AuditionSlot.findOne({
+            candidate: candidateId,
+          });
+
           candidate.memberstatus = "Pending";
           candidate.convocationStatus = "RescheduledSameDay";
           candidate.requestedNewTime = newStartTime;
@@ -346,9 +390,14 @@ export const handleConvocationResponse = async (req, res) => {
           candidate.rescheduleReason = reason || null;
           candidate.convocationResponseDate = responseDate;
           candidate.testDate = null;
+
+          // ✅ Archive de l'ancien créneau — pour "same_day", c'est aussi CETTE date qu'il faudra reprogrammer
+          candidate.previousSlotDate = previousSlot?.date || null;
+          candidate.previousSlotStartTime = previousSlot?.startTime || null;
+          candidate.previousSlotEndTime = previousSlot?.endTime || null;
+
           await candidate.save();
 
-          // Remove current audition slot so they can be re-programmed
           await AuditionSlot.deleteOne({ candidate: candidateId });
 
           return res.status(200).json({
@@ -529,8 +578,6 @@ const generateTimeSlotsWithPause = (
 // 🎯 NEW: 24h Reminder System
 export const processReminderSystem = async () => {
   try {
-    // console.log('🔔 Processing 24h reminder system...');
-
     const now = new Date();
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
@@ -541,8 +588,6 @@ export const processReminderSystem = async () => {
       convocationResponseDate: { $exists: false },
       updatedAt: { $lt: yesterday }, // Last updated more than 24h ago
     });
-
-    // console.log(`📧 Found ${candidatesForReminder.length} candidates for reminder`);
 
     let remindersSent = 0;
     let movedToPending = 0;
@@ -555,7 +600,6 @@ export const processReminderSystem = async () => {
         });
 
         if (!auditionSlot) {
-          // console.log(`⚠️ No audition slot found for candidate ${candidate._id}`);
           continue;
         }
 
@@ -566,8 +610,6 @@ export const processReminderSystem = async () => {
 
         // Check if audition is today
         if (auditionDate.getTime() === today.getTime()) {
-          // console.log(`📅 Audition is TODAY for ${candidate.firstName} ${candidate.lastName} - Moving to Pending`);
-
           // Move to Pending and remove audition slot
           await User.findByIdAndUpdate(candidate._id, {
             memberstatus: "Pending",
@@ -580,11 +622,8 @@ export const processReminderSystem = async () => {
         } else {
           // Check if reminder already sent
           if (candidate.reminderSent) {
-            // console.log(`📧 Reminder already sent to ${candidate.firstName} ${candidate.lastName}`);
             continue;
           }
-
-          // console.log(`📧 Sending reminder to ${candidate.firstName} ${candidate.lastName}`);
 
           // Send reminder email
           const emailData = createReminderEmailTemplate({
@@ -619,7 +658,6 @@ export const processReminderSystem = async () => {
       }
     }
 
-    // console.log(`✅ Reminder system completed: ${remindersSent} reminders sent, ${movedToPending} moved to Pending`);
     return { remindersSent, movedToPending };
   } catch (error) {
     console.error("💥 Reminder system failed:", error);

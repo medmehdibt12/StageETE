@@ -240,6 +240,10 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: false,
   },
+  //New: Store previous slot details for rescheduling
+  previousSlotDate: { type: Date, default: null },
+  previousSlotStartTime: { type: String, default: null },
+  previousSlotEndTime: { type: String, default: null },
 
   // Add to User model
   reminderSent: {
@@ -312,10 +316,10 @@ const userSchema = new mongoose.Schema({
     },
   ],
   signedCharterId: {
-  type: mongoose.Schema.Types.ObjectId,
-  ref: 'CommitmentChart',
-  default: null
-}
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "CommitmentChart",
+    default: null,
+  },
 });
 
 export default mongoose.model("User", userSchema);

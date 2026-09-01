@@ -322,10 +322,10 @@ export const createLeaveAcceptedEmailTemplate = (leave) => {
     <p>Voici les détails de votre congé :</p>
     <ul style="font-size: 16px; color: #3c2f2f;">
       <li><strong>Début :</strong> ${new Date(startDate).toLocaleDateString(
-        "fr-FR"
+        "fr-FR",
       )}</li>
       <li><strong>Fin :</strong> ${new Date(endDate).toLocaleDateString(
-        "fr-FR"
+        "fr-FR",
       )}</li>
     </ul>
 
@@ -369,10 +369,10 @@ export const createLeaveDeclaredEmailTemplate = (user, leave) => {
     <p>Voici les détails de la demande :</p>
     <ul style="font-size: 16px; color: #3c2f2f;">
       <li><strong>Début :</strong> ${new Date(
-        leave.startDate
+        leave.startDate,
       ).toLocaleDateString("fr-FR")}</li>
       <li><strong>Fin :</strong> ${new Date(leave.endDate).toLocaleDateString(
-        "fr-FR"
+        "fr-FR",
       )}</li>
       <li><strong>Raison :</strong> ${leave.reason || "(Non précisée)"}</li>
     </ul>
@@ -741,7 +741,7 @@ export const createChefPupitreNotificationTemplate = ({
             day: "numeric",
             hour: "2-digit",
             minute: "2-digit",
-          }
+          },
         )}</p>
       </div>
     </div>
@@ -852,7 +852,7 @@ export const createNewChefPupitreNotificationTemplate = ({
             day: "numeric",
             hour: "2-digit",
             minute: "2-digit",
-          }
+          },
         )}</p>
       </div>
     </div>
@@ -927,7 +927,7 @@ export const createChefAppointedNotificationTemplate = ({
       <div style="background:white;padding:20px;border-radius:6px;margin:15px 0;">
         <p style="margin:8px 0;"><strong>Poste :</strong> Chef de Pupitre ${pupitre}</p>
         <p style="margin:8px 0;"><strong>Date de nomination :</strong> ${new Date(
-          "2025-08-16T19:53:18Z"
+          "2025-08-16T19:53:18Z",
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -996,7 +996,7 @@ export const createChefRemovedNotificationTemplate = ({
           day: "numeric",
           hour: "2-digit",
           minute: "2-digit",
-        }
+        },
       )}.
     </p>
   `;
@@ -1027,7 +1027,7 @@ export const createChefRemovedNotificationTemplate = ({
       <div style="background:white;padding:20px;border-radius:6px;margin:15px 0;">
         <p style="margin:8px 0;"><strong>Ancien poste :</strong> Chef de Pupitre ${pupitre}</p>
         <p style="margin:8px 0;"><strong>Date :</strong> ${new Date(
-          "2025-08-16T19:53:18Z"
+          "2025-08-16T19:53:18Z",
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -1109,7 +1109,7 @@ export const createCoChefLeftNotificationTemplate = ({
         <p style="margin:8px 0;"><strong>Ancien co-chef :</strong> ${leftCoChefName}</p>
         <p style="margin:8px 0;"><strong>Pupitre :</strong> ${pupitre}</p>
         <p style="margin:8px 0;"><strong>Date :</strong> ${new Date(
-          "2025-08-16T19:53:18Z"
+          "2025-08-16T19:53:18Z",
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -1186,7 +1186,7 @@ export const createCoChefNotificationTemplate = ({
         <p style="margin:8px 0;"><strong>Nouveau co-chef :</strong> ${newCoChefName}</p>
         <p style="margin:8px 0;"><strong>Pupitre :</strong> ${pupitre}</p>
         <p style="margin:8px 0;"><strong>Date de nomination :</strong> ${new Date(
-          "2025-08-16T19:53:18Z"
+          "2025-08-16T19:53:18Z",
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -1250,7 +1250,7 @@ export const createManagerModificationTemplate = ({
     modifications.newStartTime !== originalValues.startTime
   ) {
     changes.push(
-      `Heure de début: ${originalValues.startTime} → ${modifications.newStartTime}`
+      `Heure de début: ${originalValues.startTime} → ${modifications.newStartTime}`,
     );
   }
   if (
@@ -1258,7 +1258,7 @@ export const createManagerModificationTemplate = ({
     modifications.newEndTime !== originalValues.endTime
   ) {
     changes.push(
-      `Heure de fin: ${originalValues.endTime} → ${modifications.newEndTime}`
+      `Heure de fin: ${originalValues.endTime} → ${modifications.newEndTime}`,
     );
   }
   if (
@@ -1266,7 +1266,7 @@ export const createManagerModificationTemplate = ({
     modifications.newLocation !== originalValues.location
   ) {
     changes.push(
-      `Lieu: ${originalValues.location} → ${modifications.newLocation}`
+      `Lieu: ${originalValues.location} → ${modifications.newLocation}`,
     );
   }
 
@@ -1275,7 +1275,7 @@ export const createManagerModificationTemplate = ({
       <h3 style="color:#721c24;margin-top:0;">🚨 ATTENTION - Tous les choristes</h3>
       <p style="color:#721c24;margin-bottom:0;">
         Modification importante pour la répétition du ${new Date(
-          repetition.date
+          repetition.date,
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -1315,7 +1315,7 @@ export const createManagerModificationTemplate = ({
       <h4 style="color:#4b2e2e;margin-top:0;">📅 Planning final:</h4>
       <div style="background:white;padding:20px;border-radius:6px;">
         <p style="margin:8px 0;"><strong>Date:</strong> ${new Date(
-          repetition.date
+          repetition.date,
         ).toLocaleDateString("fr-FR", {
           weekday: "long",
           year: "numeric",
@@ -1380,7 +1380,7 @@ export const createNominationWarningTemplate = ({
       day: "numeric",
       month: "long",
       year: "numeric",
-    }
+    },
   );
 
   const headerContent = `
@@ -1457,13 +1457,13 @@ export const createNominationWarningTemplate = ({
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <span style="font-weight:600;color:#374151;">Votre Taux de Présence</span>
               <span style="font-size:24px;font-weight:700;color:#ef4444;">${Math.round(
-                attendanceRate
+                attendanceRate,
               )}%</span>
             </div>
             <div style="background:#e5e7eb;height:8px;border-radius:4px;overflow:hidden;">
               <div style="background:#ef4444;height:100%;width:${Math.min(
                 attendanceRate,
-                100
+                100,
               )}%;transition:width 0.3s;"></div>
             </div>
           </div>
@@ -1472,7 +1472,7 @@ export const createNominationWarningTemplate = ({
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <span style="font-weight:600;color:#374151;">Taux Minimum Requis</span>
               <span style="font-size:24px;font-weight:700;color:#10b981;">${Math.round(
-                threshold
+                threshold,
               )}%</span>
             </div>
             <div style="background:#e5e7eb;height:8px;border-radius:4px;overflow:hidden;">
@@ -1486,7 +1486,7 @@ export const createNominationWarningTemplate = ({
               <span style="font-size:16px;margin-right:8px;">📈</span>
               <span style="font-weight:600;color:#856404;">
                 Il vous manque ${Math.round(
-                  threshold - attendanceRate
+                  threshold - attendanceRate,
                 )}% pour atteindre le minimum requis
               </span>
             </div>
@@ -1626,14 +1626,14 @@ export const createEliminationNoticeTemplate = ({
         ${
           attendanceRate !== null
             ? `<p style="margin:4px 0;"><strong>Votre taux de présence :</strong> ${Math.round(
-                attendanceRate
+                attendanceRate,
               )}%</p>`
             : ""
         }
         ${
           threshold !== null
             ? `<p style="margin:4px 0;"><strong>Seuil requis :</strong> ${Math.round(
-                threshold
+                threshold,
               )}%</p>`
             : ""
         }
@@ -1858,7 +1858,7 @@ export const createComprehensiveWarningTemplate = ({
                 day: "numeric",
                 month: "short",
                 year: "numeric",
-              }
+              },
             );
             const statusIcon = concert.available ? "✅" : "❌";
             const statusText = concert.available ? "Disponible" : "Absent(e)";
@@ -1917,9 +1917,9 @@ export const createComprehensiveWarningTemplate = ({
             <div style="background:${
               repetitionAttendanceRate >= threshold ? "#10b981" : "#ef4444"
             };height:100%;width:${Math.min(
-    repetitionAttendanceRate,
-    100
-  )}%;transition:width 0.3s;"></div>
+              repetitionAttendanceRate,
+              100,
+            )}%;transition:width 0.3s;"></div>
           </div>
         </div>
 
@@ -1949,9 +1949,9 @@ export const createComprehensiveWarningTemplate = ({
             <div style="background:${
               concertAttendanceRate >= threshold ? "#10b981" : "#ef4444"
             };height:100%;width:${Math.min(
-    concertAttendanceRate,
-    100
-  )}%;transition:width 0.3s;"></div>
+              concertAttendanceRate,
+              100,
+            )}%;transition:width 0.3s;"></div>
           </div>
         </div>
 
@@ -2134,7 +2134,6 @@ export const createReminderEmailTemplate = ({
   };
 };
 
-
 //23 done
 export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
   const { firstName, lastName } = user;
@@ -2178,10 +2177,14 @@ export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
           <p style="margin: 4px 0;">
             <strong>Lieu :</strong> ${rep.location}
           </p>
-          ${rep.pupitres && rep.pupitres.length > 0 ? `
+          ${
+            rep.pupitres && rep.pupitres.length > 0
+              ? `
           <p style="margin: 8px 0 4px 0;">
             <strong>Pupitres concernés :</strong> 
-            ${rep.pupitres.map(pupitre => `
+            ${rep.pupitres
+              .map(
+                (pupitre) => `
               <span style="
                 background: #f0f9ff;
                 color: #0369a1;
@@ -2192,9 +2195,13 @@ export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
                 margin-right: 4px;
                 display: inline-block;
               ">${pupitre}</span>
-            `).join('')}
+            `,
+              )
+              .join("")}
           </p>
-          ` : ''}
+          `
+              : ""
+          }
         </div>
       `;
       })
@@ -2209,7 +2216,11 @@ export const reminderRepetitionTemplateGrouped = (user, repetitions) => {
 };
 
 //24 done
-export const createResetPasswordEmailTemplate = ({ firstName, lastName, resetLink }) => {
+export const createResetPasswordEmailTemplate = ({
+  firstName,
+  lastName,
+  resetLink,
+}) => {
   const subject = "Réinitialisation de votre mot de passe CSO";
 
   const headerContent = `
@@ -2256,14 +2267,12 @@ export const createResetPasswordEmailTemplate = ({ firstName, lastName, resetLin
   };
 };
 
-
-
 export const createRepetitionCancellationTemplate = ({
   choristeFirstName,
   choristeLastName,
   managerName,
   repetition,
-  reason
+  reason,
 }) => {
   const subject = "⚠️ ANNULATION : Répétition annulée";
 
@@ -2300,11 +2309,15 @@ export const createRepetitionCancellationTemplate = ({
         ${repetition.concert ? `<p style="margin:8px 0;"><strong>Concert :</strong> ${repetition.concert.title}</p>` : ""}
       </div>
       
-      ${reason ? `
+      ${
+        reason
+          ? `
         <div style="margin-top:15px;padding:15px;background:#fff;border-radius:4px;border:1px solid #f5c6cb;">
           <p style="margin:0;color:#721c24;"><strong>Motif de l'annulation :</strong> ${reason}</p>
         </div>
-      ` : ""}
+      `
+          : ""
+      }
     </div>
 
     <p style="font-size:14px;color:#6d5b4c;">
@@ -2339,7 +2352,7 @@ export const createSubgroupAnnouncementTemplate = ({
   subgroupName,
   subgroupType,
   managerName,
-  messageContent
+  messageContent,
 }) => {
   const subject = `[${subgroupName}] Nouvelle annonce`;
 
@@ -2374,6 +2387,80 @@ export const createSubgroupAnnouncementTemplate = ({
         Accéder à mon espace
       </a>
     </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+
+// Acceptation d'une demande "jour différent" : le candidat reste en liste d'attente
+export const createRescheduleAcceptedWaitlistEmailTemplate = ({
+  firstName,
+  lastName,
+}) => {
+  const subject = "Audition CSO : Votre demande a été prise en compte";
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;margin-bottom:10px;">
+      Cher(e) <strong>${firstName} ${lastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;margin-bottom:25px;">
+      Nous avons bien reçu votre demande de changement de jour pour votre audition.
+    </p>
+  `;
+
+  const bodyContent = `
+    <div style="background:#e7f3ff;padding:20px;border-radius:6px;margin:20px 0;">
+      <h4 style="color:#0c5460;margin-top:0;">📋 Prochaines étapes :</h4>
+      <ul style="color:#333;line-height:1.6;">
+        <li><strong>Votre candidature reste active</strong> dans notre système</li>
+        <li><strong>Vous êtes en liste d'attente</strong> pour une nouvelle session d'audition</li>
+        <li><strong>Nous vous contacterons</strong> dès qu'un nouveau créneau sera disponible</li>
+      </ul>
+    </div>
+    <div style="text-align:center;margin:30px 0;padding:20px;background:#f8f9fa;border-radius:8px;">
+      <p style="color:#6c757d;margin:0;font-size:14px;">
+        Merci pour votre patience.<br/>
+        L'équipe du CSO vous recontactera prochainement.
+      </p>
+    </div>
+  `;
+
+  return {
+    subject,
+    htmlContent: generateEmailTemplate(subject, headerContent, bodyContent),
+    attachments: COMMON_ATTACHMENTS,
+  };
+};
+
+// Refus d'une demande "jour différent" : aucune date compatible ne peut être proposée
+export const createRescheduleRequestDeniedEmailTemplate = ({
+  firstName,
+  lastName,
+  reason,
+}) => {
+  const subject = "Audition CSO : Suite à votre demande de reprogrammation";
+
+  const headerContent = `
+    <h2 style="font-size:22px;color:#4b2e2e;margin-bottom:10px;">
+      Cher(e) <strong>${firstName} ${lastName}</strong>,
+    </h2>
+    <p style="font-size:16px;color:#6d5b4c;margin-bottom:25px;">
+      Nous avons étudié votre demande de changement de jour pour votre audition.
+    </p>
+  `;
+
+  const bodyContent = `
+    <p style="font-size:16px;color:#6d5b4c;">
+      Malheureusement, nous ne sommes pas en mesure de vous proposer de nouvelle date compatible pour cette session.
+      ${reason ? `<br/><strong>Motif :</strong> ${reason}` : ""}
+    </p>
+    <p style="font-size:16px;color:#6d5b4c;">
+      Nous vous remercions sincèrement pour votre intérêt et espérons vous revoir lors de nos prochaines auditions.
+    </p>
   `;
 
   return {

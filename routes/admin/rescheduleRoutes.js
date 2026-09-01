@@ -1,32 +1,37 @@
 // routes/adminRescheduleRoutes.js
-import express from 'express';
-import { 
+import express from "express";
+import {
   getAllRescheduleRequests,
   getRescheduleStatistics,
   getSameDayRescheduleRequests,
   approveSameDayReschedule,
-  rejectSameDayReschedule
-} from '../../controllers/admin/rescheduleController.js';
-import { loggedMiddleware } from '../../middlewares/authMiddlewares.js';
-import {  isManager } from '../../middlewares/roleMiddlewares.js';
+  rejectSameDayReschedule,
+  acceptDifferentDayReschedule,
+  rejectDifferentDayReschedule,
+} from "../../controllers/admin/rescheduleController.js";
+import { loggedMiddleware } from "../../middlewares/authMiddlewares.js";
+import { isManager } from "../../middlewares/roleMiddlewares.js";
 
 const router = express.Router();
 
-router.use(loggedMiddleware,isManager)
+router.use(loggedMiddleware, isManager);
 
 // GET: Get all reschedule requests (overview page)
-router.get('/requests', getAllRescheduleRequests);
+router.get("/requests", getAllRescheduleRequests);
 
 // GET: Get statistics for dashboard
-router.get('/statistics', getRescheduleStatistics);
+router.get("/statistics", getRescheduleStatistics);
 
 // GET: Get only same-day reschedule requests
-router.get('/same-day-requests', getSameDayRescheduleRequests);
+router.get("/same-day-requests", getSameDayRescheduleRequests);
 
 // POST: Approve same-day reschedule
-router.post('/approve/:candidateId', approveSameDayReschedule);
+router.post("/approve/:candidateId", approveSameDayReschedule);
 
 // POST: Reject same-day reschedule
-router.post('/reject/:candidateId', rejectSameDayReschedule);
+router.post("/reject/:candidateId", rejectSameDayReschedule);
+
+router.post("/accept-different-day/:candidateId", acceptDifferentDayReschedule);
+router.post("/reject-different-day/:candidateId", rejectDifferentDayReschedule);
 
 export default router;
